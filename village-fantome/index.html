@@ -263,6 +263,10 @@ body.mode-home .gear.user{right:auto;left:10px;font-size:22px;line-height:1}
 .edit-u .note{font-size:12px;color:var(--muted);margin:0}
 .edit-btns{display:flex;gap:8px;justify-content:center}
 .btn.small{min-height:36px;font-size:14px;padding:0 12px}
+/* avant l'invitation, seul le dialogue est visible */
+body.locked > *:not(.dlg):not(.toast){visibility:hidden}
+.who-u.new{border-style:dashed}
+.invite .code{text-transform:uppercase;letter-spacing:2px}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -340,12 +344,13 @@ body.mode-home .gear.user{right:auto;left:10px;font-size:22px;line-height:1}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.13.1 · 2026-12-06";
+const __BUILD__ = "0.14.0 · 2026-12-06";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
 // Étape 2 (plus tard, sur Jobeko) : les mêmes fonctions, mais les joueurs et leurs sauvegardes viendront d'un
 // serveur avec de vrais comptes ; seul le stockage (localStorage ici) changera.
+// Avant tout : un pseudo et un code d'invitation (voir INVITES) ; sans invitation, pas d'accès au jeu.
 // ATTENTION : tout est stocké dans le navigateur ; c'est un contrôle parental simple, pas une vraie sécurité.
 
 const USERS_KEY = 'village-fantome-users';
@@ -360,9 +365,47 @@ function hashPin(pin) {
   return h.toString(16).padStart(8, '0');
 }
 
+// ---------- Invitations ----------
+// Pour accéder au jeu, il faut créer son pseudo avec un code d'invitation. Le code donne le rôle (admin ou joueur).
+// Le jeu ne garde que l'empreinte des codes (SHA-256 répété, salé) : le code lui-même n'est écrit nulle part.
+// Changer les codes : node tools/invite.mjs CODE_ADMIN CODE_JOUEUR (réécrit INVITES ci-dessous).
+const INVITES = [
+  { role: 'admin', h: '5b53b71ffc0b13b0ca26d54b3b8a5d83e0953a49829d69062c83f05b75a2837c' },
+  { role: 'player', h: '9a2ef77bd08fd942a057ef40de5165d4a3ec69877dac5bf3f6e7ab205061f019' }
+];
+function sha256(str) {
+  const K = [], H0 = [];
+  const frac = x => (x - Math.floor(x)) * 4294967296 | 0;
+  for (let n = 2, c = 0; c < 64; n++) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; } if (p) { if (c < 8) H0[c] = frac(Math.sqrt(n)); K[c++] = frac(Math.cbrt(n)); } }
+  const bytes = new TextEncoder().encode(str), l = bytes.length, m = new Uint8Array(((l + 9 + 63) >> 6) << 6);
+  m.set(bytes); m[l] = 0x80; const dv = new DataView(m.buffer); dv.setUint32(m.length - 4, l * 8); dv.setUint32(m.length - 8, Math.floor(l / 536870912));
+  const h = H0.slice(), w = new Int32Array(64), r = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < m.length; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const a = w[i - 15], b = w[i - 2]; w[i] = (w[i - 16] + (r(a, 7) ^ r(a, 18) ^ (a >>> 3)) + w[i - 7] + (r(b, 17) ^ r(b, 19) ^ (b >>> 10))) | 0; }
+    let [A, B, C, D, E, F, G, Hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (Hh + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + ((E & F) ^ (~E & G)) + K[i] + w[i]) | 0, t2 = ((r(A, 2) ^ r(A, 13) ^ r(A, 22)) + ((A & B) ^ (A & C) ^ (B & C))) | 0;
+      Hh = G; G = F; F = E; E = (D + t1) | 0; D = C; C = B; B = A; A = (t1 + t2) | 0;
+    }
+    [A, B, C, D, E, F, G, Hh].forEach((v, i) => { h[i] = (h[i] + v) | 0; });
+  }
+  return h.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
+}
+const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function inviteHash(code) { let x = 'village-fantome:' + normCode(code); for (let k = 0; k < 3000; k++) x = sha256(x); return x; }
+function checkInvite(code, invites = INVITES) { const h = inviteHash(code); return invites.find(i => i.h === h)?.role || null; }
+// Accepte une invitation : le premier joueur de l'appareil (ou un nouveau) reçoit son pseudo et son rôle
+function acceptInvite(st, { name, role, avatar = 0 }, asNew = false) {
+  let u;
+  if (asNew || st.invited) { u = userById(st, addUser(st, { name, avatar, role })); }
+  else { u = st.users[0]; u.name = String(name).trim(); u.role = role; u.avatar = avatar; if (role !== 'admin') u.pin = null; }
+  st.invited = true; st.current = u.id; return u;
+}
+
 function loadUsers(raw, firstName = 'Moi') {
   if (raw && raw.v === 1 && Array.isArray(raw.users) && raw.users.length) return raw;
-  return { v: 1, next: 2, users: [{ id: 'u1', name: firstName, avatar: 0, role: 'admin', pin: null, blocked: false, hours: null }], current: 'u1', gate: null };
+  return { v: 1, next: 2, users: [{ id: 'u1', name: firstName, avatar: 0, role: 'player', pin: null, blocked: false, hours: null }], current: 'u1', gate: null, invited: false };
 }
 const userById = (st, id) => st.users.find(u => u.id === id) || null;
 const currentUser = st => userById(st, st.current) || st.users[0];
@@ -2911,7 +2954,8 @@ const ANIM = {
 };
 // ---------- Sauvegarde ----------
 // Joueurs (profils sur l'appareil) : chacun sa sauvegarde ; voir src/users.js
-let USERS; try { USERS = loadUsers(JSON.parse(localStorage.getItem(USERS_KEY)), fe('Moi', 'Me')); } catch (e) { USERS = loadUsers(null, fe('Moi', 'Me')); }
+let USERS; try { USERS = loadUsers(JSON.parse(localStorage.getItem(USERS_KEY)), fe('Joueur', 'Player')); } catch (e) { USERS = loadUsers(null, fe('Joueur', 'Player')); }
+if (!USERS.invited) document.body.classList.add('locked');   // rien n'est visible avant l'invitation
 const storeUsers = () => { try { localStorage.setItem(USERS_KEY, JSON.stringify(USERS)); } catch (e) {} };
 storeUsers();
 const ME = currentUser(USERS), ADMIN = isAdmin(ME);
@@ -4091,7 +4135,8 @@ function miniIcon(type, x, P) {
 const GOAL_LABEL = g => NEW_LABEL[g.type] || (g.type === 'raid' ? fe('ombres', 'shadows') : BLOCK_LABEL[g.type] ? BLOCK_LABEL[g.type] : g.type === 'fog' ? fe('brumes', 'mist') : g.type === 'web' ? fe('toiles', 'webs') : g.type === 'ivy' ? fe('cases de lierre', 'ivy squares') : g.type === 'dark' ? fe('cases dans le noir', 'dark squares') : g.type === 'boss' ? fe('points de grogne', 'grumpiness points') : COLORS[g.color].label);
 function dialog(title, txt, big, btns, extra) {
   $('dP').hidden = !txt;
-  $('dT').textContent = title; $('dP').textContent = txt; $('dB').textContent = big; $('dB').hidden = !big;
+  const nb = s => String(s).replace(/ ([!?:;»])/g, '\u00a0$1');   // pas de « ! » seul en début de ligne
+  $('dT').textContent = nb(title); $('dP').textContent = nb(txt); $('dB').textContent = big; $('dB').hidden = !big;
   $('dX').innerHTML = ''; if (extra) $('dX').appendChild(extra);
   const box = $('dBtns'); box.innerHTML = '';
   btns.forEach(([label, fn, ghost]) => { const b = document.createElement('button'); b.className = 'btn' + (ghost ? ' ghost' : ''); b.textContent = label; b.onclick = fn; box.appendChild(b); });
@@ -4806,6 +4851,8 @@ function whoPlays(mandatory) {
     b.innerHTML = `<span class="av">${AVATARS[u.avatar]}</span><b>${u.name}</b><small>${isAdmin(u) ? fe('admin', 'admin') : st.ok ? '' : st.why === 'blocked' ? fe('bloqué', 'blocked') : fe('pas maintenant', 'not now')}</small>`;
     b.onclick = () => switchTo(u.id); wrap.appendChild(b);
   });
+  const nb = document.createElement('button'); nb.className = 'who-u new'; nb.innerHTML = `<span class="av">＋</span><b>${fe('Nouveau joueur', 'New player')}</b><small>${fe('avec une invitation', 'with an invitation')}</small>`;
+  nb.onclick = () => inviteScreen(true); wrap.appendChild(nb);
   dialog(fe('Qui joue ?', "Who's playing?"), '', '', mandatory ? [] : [[fe('Fermer', 'Close'), closeAll]], wrap);
 }
 function accessBlocked() {
@@ -4819,7 +4866,31 @@ function afterUserChosen() {
   if (!canPlay(ME).ok) { accessBlocked(); return; }
 }
 // Au lancement : code d'accès de l'appareil, puis choix du joueur, puis vérification de ses accès
+// Invitation : un pseudo et un code d'invitation, sinon pas d'accès au jeu (src/users.js, INVITES)
+function inviteScreen(asNew = false, err = '') {
+  const wrap = document.createElement('div'); wrap.className = 'edit-u invite';
+  wrap.innerHTML = `<label>${fe('Ton pseudo', 'Your username')}<input class="nm" maxlength="16" autocomplete="off" placeholder="${fe('ex. Lulu', 'e.g. Lulu')}"></label>
+    <div class="avs">${AVATARS.map((a, k) => `<button class="av${k === 0 ? ' on' : ''}" data-k="${k}">${a}</button>`).join('')}</div>
+    <label>${fe("Code d'invitation", 'Invitation code')}<input class="nm code" maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="XXXX-000000"></label>
+    ${err ? `<p class="pin-err">${err}</p>` : ''}`;
+  let av = 0;
+  wrap.querySelectorAll('.av').forEach(b => b.onclick = () => { av = +b.dataset.k; wrap.querySelectorAll('.av').forEach(x => x.classList.toggle('on', x === b)); });
+  const go = () => {
+    const name = wrap.querySelector('.nm').value.trim(), code = wrap.querySelector('.code').value;
+    if (!name) return inviteScreen(asNew, fe('Choisis un pseudo.', 'Pick a username.'));
+    const role = checkInvite(code);
+    if (!role) return inviteScreen(asNew, fe("Ce code d'invitation n'est pas valable.", 'This invitation code is not valid.'));
+    const u = acceptInvite(USERS, { name, role, avatar: av }, asNew); storeUsers();
+    sess.set('user', u.id); location.reload();
+  };
+  wrap.querySelector('.code').onkeydown = e => { if (e.key === 'Enter') go(); };
+  dialog(asNew ? fe('Nouveau joueur', 'New player') : fe('Bienvenue au village !', 'Welcome to the village!'),
+    fe("Le village est sur invitation : crée ton pseudo et tape le code d'invitation qu'on t'a donné.", 'The village is invitation-only: create your username and type the invitation code you were given.'), '',
+    asNew ? [[fe('Entrer', 'Enter'), go], [fe('Annuler', 'Cancel'), () => whoPlays(false), true]] : [[fe('Entrer', 'Enter'), go]], wrap);
+  setTimeout(() => wrap.querySelector('.nm').focus(), 560);
+}
 async function startupGate() {
+  if (!USERS.invited) { inviteScreen(); return; }
   if (USERS.gate && !sess.get('gate')) {
     let again = false;
     for (;;) { const c = await askCode(fe("Code d'accès", 'Access code'), fe("Tape le code pour ouvrir le village.", 'Type the code to open the village.'), { cancel: false, again }); if (checkGate(USERS, c)) break; again = true; }
