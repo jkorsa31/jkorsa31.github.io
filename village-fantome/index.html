@@ -288,6 +288,18 @@ body.mode-home .homebar{box-sizing:border-box;width:100%;max-width:100%;overflow
 /* iPhone : un double appui ou un pincement zoomait toute la page (elle débordait alors sur les côtés) */
 html,body{touch-action:manipulation}
 @media(max-width:340px){body.mode-home .hres{gap:3px}body.mode-home .hres .r{padding-left:6px;padding-right:6px;font-size:13px}}
+/* cadeaux et ressources en symboles */
+.gis{display:inline-flex;flex-wrap:wrap;gap:4px 8px;align-items:center;justify-content:center;vertical-align:middle}
+.gi{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;font-weight:700;vertical-align:middle}
+.gi svg,.gi .gim{width:1.35em;height:1.35em;flex:none}
+.gi small{font-size:.85em;font-weight:700;margin-left:1px}
+.frise .gf .gis,.qgifts .gis{flex-direction:column;gap:2px}
+.frise .gf{display:flex;flex-direction:column;align-items:center;gap:2px}
+.dlg .big .gi svg{width:1.1em;height:1.1em}
+.toast .gi svg,.toast .gi .gim{width:1.25em;height:1.25em}
+.frise .gf .gi svg,.frise .gf .gi .gim,.qgifts .gi svg,.qgifts .gi .gim{width:22px;height:22px}
+.frise .gf .gi,.qgifts .gi{font-size:12px}
+.dlg p .gi svg,.dlg p .gi .gim,.memo-top .gi svg,.memo-top .gi .gim{width:20px;height:20px}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -365,7 +377,7 @@ html,body{touch-action:manipulation}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.15.1 · 2026-12-06";
+const __BUILD__ = "0.16.0 · 2026-12-06";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -3816,10 +3828,28 @@ function announce(list = []) {
   const al = albumState(save); if (al.news.length) { list = [...list, ...al.news]; al.news = []; store(); }   // paquets de cartes ouverts
   if (!list.length) return;
   notes.push(...list); if (inHome()) buildHome();
-  if (!noteT) (function next() { const n = notes.shift(); if (!n) { noteT = 0; return; } toast(n.gift ? `${n.txt} : ${giftLabel(n.gift)} !` : n.txt); if (n.gift) Snd.play('win'); noteT = setTimeout(next, 2000); })();
+  if (!noteT) (function next() { const n = notes.shift(); if (!n) { noteT = 0; return; } toast(n.gift ? `${n.txt} : ${giftIcons(n.gift)} !` : n.txt); if (n.gift) Snd.play('win'); noteT = setTimeout(next, 2000); })();
 }
 const quest = (ev, n = 1) => announce(track(save, ev, n, Date.now()));
-function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); }
+// Les cadeaux et les ressources s'affichent en symboles (demande du joueur) : 🪙 120, 🦉 ×3…
+// Le texte complet (giftLabel) reste en infobulle et pour les lecteurs d'écran.
+const imgCache = {};
+const iconImg = (key, make) => imgCache[key] || (imgCache[key] = `<img class="gim" alt="" src="${make().toDataURL()}">`);
+const PACK_COL = { bronze: ['#c98a4a', '#7a4a1e'], silver: ['#d8dde8', '#7a8094'], gold: ['#ffd36b', '#b9792a'] };
+const packIcon = k => `<svg class="gim" viewBox="0 0 24 24"><rect x="5" y="3" width="13" height="17" rx="2" fill="${PACK_COL[k][1]}" transform="rotate(-8 12 12)"/><rect x="6" y="4" width="13" height="17" rx="2" fill="${PACK_COL[k][0]}" stroke="${PACK_COL[k][1]}" stroke-width="1.2"/><path d="M12.5 8.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="#fff"/></svg>`;
+const qty = n => n > 1 ? `<small>×${n}</small>` : '';
+const coinsIco = n => `<span class="gi">${ICON.coin}${n.toLocaleString(NUM)}</span>`;
+const fiolesIco = n => `<span class="gi">${ICON.fiole}${n.toLocaleString(NUM)}</span>`;
+function giftIcons(g) {
+  if (Array.isArray(g)) return `<span class="gis">${g.map(giftIcons).join('')}</span>`;
+  const t = giftLabel(g).replace(/"/g, '&quot;');
+  if (g.coins) return `<span class="gi" title="${t}">${ICON.coin}${g.coins.toLocaleString(NUM)}</span>`;
+  if (g.tool) return `<span class="gi" title="${t}">${iconImg('t' + g.tool, () => toolIcon(g.tool))}${qty(g.n)}</span>`;
+  if (g.booster) return `<span class="gi" title="${t}">${iconImg('b' + g.booster, () => boosterIcon(g.booster))}${qty(g.n)}</span>`;
+  if (g.pack) return `<span class="gi" title="${t}">${packIcon(g.pack)}${qty(g.n)}</span>`;
+  return '';
+}
+function toast(msg) { const el = $('toast'); el.innerHTML = msg; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); }
 
 // Les réactions en chaîne se déroulent cran par cran : chaque case disparaît au moment où l'effet qui la touche l'atteint
 const later = (ms, fn) => ms > 0 ? setTimeout(fn, ms) : fn();
@@ -3828,7 +3858,7 @@ function gainShards(res) {
   const n = [...res.clear].filter(i => !res.matchCells?.has(i) && !game.hole?.[i]).length;
   if (!n) return;
   quest('shards', n);
-  addShards(save, n).forEach((g, k) => setTimeout(() => { toast(fe(`Réserve d'éclats de lune pleine : +1 ${giftLabel(g)} !`, `Moon shard jar full: +1 ${giftLabel(g)}!`)); Snd.play('win'); }, 600 + k * 1800));
+  addShards(save, n).forEach((g, k) => setTimeout(() => { toast(fe(`Réserve d'éclats de lune pleine : +1 ${giftIcons(g)} !`, `Moon shard jar full: +1 ${giftIcons(g)}!`)); Snd.play('win'); }, 600 + k * 1800));
 }
 function showRes(res, slow = 1) {
   gainShards(res);
@@ -4056,10 +4086,10 @@ function endCheck() {
     const rew = winReward(save, L, { score: game.score, left: timed ? Math.ceil(timeLeft / 1000) : game.moves, timed });
     const mt = memoTriesFor(L); memoState(save).tries += mt;
     const dw = L.special ? null : dungeonOnWin(save, Date.now());
-    const dungTxt = dw ? (dw.gift ? fe(` Tu t'es évadé du cachot : ${giftLabel(dw.gift)} !`, ` You escaped the dungeon: ${giftLabel(dw.gift)}!`) : fe(` Évasion du cachot : ${dw.wins}/${DUNGEON_WINS}.`, ` Dungeon escape: ${dw.wins}/${DUNGEON_WINS}.`)) : '';
+    const dungTxt = dw ? (dw.gift ? fe(` Tu t'es évadé du cachot : ${giftIcons(dw.gift)} !`, ` You escaped the dungeon: ${giftIcons(dw.gift)}!`) : fe(` Évasion du cachot : ${dw.wins}/${DUNGEON_WINS}.`, ` Dungeon escape: ${dw.wins}/${DUNGEON_WINS}.`)) : '';
     quest('wins'); if (L.hard || L.raid) quest('hardwins'); quest('pts', winPoints(L)); if (dw?.gift) quest('dungeons');
     const mg = mailOnWin(save, Date.now()); if (mg && mailState(save, Date.now()).got === MAIL_GIFTS.length) quest('mail');
-    const mailTxt = (mg ? fe(` Le facteur t'apporte : ${giftLabel(mg)}.`, ` The postman brings you: ${giftLabel(mg)}.`) : '') + fe(` +${mt} essais au grenier aux lanternes.`, ` +${mt} tries in the Lantern Attic.`) + dungTxt;
+    const mailTxt = (mg ? fe(` Le facteur t'apporte : ${giftIcons(mg)}.`, ` The postman brings you: ${giftIcons(mg)}.`) : '') + fe(` +${mt} essais au grenier aux lanternes.`, ` +${mt} tries in the Lantern Attic.`) + dungTxt;
     store(); updateHUD(); updateVillage(); updateRes(true);
     if (L.special) { specialWin(L, rew, mailTxt); return; }
     const last = cur === CAMPAIGN_LEN - 1, d = districtOf(cur), newDistrict = !last && districtOf(cur + 1) !== d;
@@ -4069,7 +4099,7 @@ function endCheck() {
     const serie = gifts ? fe(` Série de ${rew.streak} victoires : la marmite t'offre un bonus de chaque sorte au prochain niveau${moonDouble(rew.streak) ? ', et ta Pleine lune soufflera deux couleurs' : ''} !`, ` ${rew.streak} wins in a row: the magic pot gives you one booster of each kind for the next level${moonDouble(rew.streak) ? ', and your Full Moon will blow away two colors' : ''}!`) : fe(` Marmite : ${rew.streak}/${ECO.potStreak} victoires d'affilée.`, ` Magic pot: ${rew.streak}/${ECO.potStreak} wins in a row.`);
     const chant = (save.fioles || 0) >= ECO.decoPrice && DISTRICTS.some((D, k) => k <= d && D.decos.some(x => !save.deco[x.id])) ? fe(' Tu as assez de fioles pour décorer le village : va voir le Chantier !', ' You have enough vials to decorate the village: visit the Workshop!') : '';
     dialog(fe('La maison s\'illumine !', 'The house lights up!'), `${lead} ${fe("Score :", "Score:")} ${game.score.toLocaleString(NUM)}.${mailTxt}${serie}${extra}${chant}`,
-      fe(`+${rew.coins} pièces · +${rew.fioles} fioles`, `+${rew.coins} coins · +${rew.fioles} vials`),
+      fe(`+${coinsIco(rew.coins)} +${fiolesIco(rew.fioles)}`, `+${coinsIco(rew.coins)} +${fiolesIco(rew.fioles)}`),
       last ? [[fe('Continuer', 'Continue'), goHome], [fe('Rejouer', 'Replay'), () => start(cur), true]] : [[fe('Continuer', 'Continue'), goHome], [fe('Niveau suivant', 'Next level'), () => start(cur + 1), true]]);
     for (let k = 0; k < 40; k++) burst(Math.floor(Math.random() * N), ['#ffc861', '#fff4cf', '#f6ff8a'][k % 3], 2, { v: .08 });
   } else if (game.lost()) {
@@ -4077,7 +4107,7 @@ function endCheck() {
     const miss = game.goals.filter(g => g.left > 0).map(g => `${g.left} ${GOAL_LABEL(g)}`).join(', ');
     const price = extraMovesPrice(extraBought);
     dialog(game.timeUp ? fe('Le soleil se lève !', 'The sun is rising!') : fe('Plus de coups !', 'Out of moves!'), fe(`Il te manque : ${miss}. Tu peux continuer en dépensant des pièces (tu en as ${save.coins.toLocaleString(NUM)}), sinon tu perds une vie et ta série.`, `Still missing: ${miss}. You can keep going by spending coins (you have ${save.coins.toLocaleString('en-US')}), otherwise you lose a life and your streak.`), '',
-      [[timed ? fe(`+${ECO.extraSeconds} s · ${price} pièces`, `+${ECO.extraSeconds} s · ${price} coins`) : fe(`+${ECO.extraMoves} coups · ${price} pièces`, `+${ECO.extraMoves} moves · ${price} coins`), () => buyExtra(price)], [fe('Abandonner', 'Give up'), finalLose, true]]);
+      [[timed ? fe(`+${ECO.extraSeconds} s · ${coinsIco(price)}`, `+${ECO.extraSeconds} s · ${coinsIco(price)}`) : fe(`+${ECO.extraMoves} coups · ${coinsIco(price)}`, `+${ECO.extraMoves} moves · ${coinsIco(price)}`), () => buyExtra(price)], [fe('Abandonner', 'Give up'), finalLose, true]]);
   }
 }
 function buyExtra(price) {
@@ -4157,10 +4187,10 @@ const GOAL_LABEL = g => NEW_LABEL[g.type] || (g.type === 'raid' ? fe('ombres', '
 function dialog(title, txt, big, btns, extra) {
   $('dP').hidden = !txt;
   const nb = s => String(s).replace(/ ([!?:;»])/g, '\u00a0$1');   // pas de « ! » seul en début de ligne
-  $('dT').textContent = nb(title); $('dP').textContent = nb(txt); $('dB').textContent = big; $('dB').hidden = !big;
+  $('dT').textContent = nb(title); $('dP').innerHTML = nb(txt); $('dB').innerHTML = big; $('dB').hidden = !big;
   $('dX').innerHTML = ''; if (extra) $('dX').appendChild(extra);
   const box = $('dBtns'); box.innerHTML = '';
-  btns.forEach(([label, fn, ghost]) => { const b = document.createElement('button'); b.className = 'btn' + (ghost ? ' ghost' : ''); b.textContent = label; b.onclick = fn; box.appendChild(b); });
+  btns.forEach(([label, fn, ghost]) => { const b = document.createElement('button'); b.className = 'btn' + (ghost ? ' ghost' : ''); b.innerHTML = label; b.onclick = fn; box.appendChild(b); });
   setTimeout(() => { $('dlg').hidden = false; box.firstChild?.focus(); }, 500);
 }
 
@@ -4272,7 +4302,7 @@ async function journeyEnd(es) {
   const stage = curL.journey.stage, again = () => start(-1, journeyLevel(stage));
   if (es.state === 'win') {
     const g = journeyWin(save, stage); if (g) quest('journeys'); store(); updateRes(true);
-    dialog(fe('Le fantôme est sauvé !', 'The ghost is saved!'), fe(`Les pierres s'écoulent par la sortie.${g ? ` Récompense de l'étape ${stage} : ${giftLabel(g)}.` : ' (Étape déjà réussie : pas de nouvelle récompense.)'}`, `The stones pour out through the exit.${g ? ` Stage ${stage} reward: ${giftLabel(g)}.` : ' (Stage already cleared: no new reward.)'}`), g ? giftLabel(g) : '', [[fe('Accueil', 'Home'), goHome]]);
+    dialog(fe('Le fantôme est sauvé !', 'The ghost is saved!'), fe(`Les pierres s'écoulent par la sortie.${g ? ` Récompense de l'étape ${stage} : ${giftIcons(g)}.` : ' (Étape déjà réussie : pas de nouvelle récompense.)'}`, `The stones pour out through the exit.${g ? ` Stage ${stage} reward: ${giftIcons(g)}.` : ' (Stage already cleared: no new reward.)'}`), g ? giftIcons(g) : '', [[fe('Accueil', 'Home'), goHome]]);
   } else dialog(es.state === 'lose' ? fe('Oh non, le fantôme est enseveli !', 'Oh no, the ghost is buried!') : fe('Plus aucun coup possible', 'No moves left'), es.state === 'lose' ? fe('Le chemin débouchait sous la barrière du fantôme : les pierres l\'ont recouvert. Creuse du côté de la sortie ! Aucune vie perdue, tu peux recommencer.', "The path came out under the ghost's barrier: the stones covered him. Dig on the exit side! No life lost, you can try again.") : fe('Il ne reste plus assez d\'objets pour faire des alignements. Aucune vie perdue, recommence l\'étape.', 'There are not enough objects left to make matches. No life lost, start the stage again.'), '', [[fe('Recommencer', 'Start over'), again], [fe('Accueil', 'Home'), goHome, true]]);
 }
 function journeyOpen() { const st = save.journey?.stage || 1; return { st, open: save.test || maxDone() + 1 >= journeyOpensAt(st), left: Math.max(0, journeyOpensAt(st) - (maxDone() + 1)) }; }
@@ -4282,14 +4312,14 @@ $('dungeonB').onclick = () => {
   if (d.active) { dialog(fe("L'évasion du cachot", 'Dungeon Escape'), fe(`En cours : ${d.wins}/${DUNGEON_WINS} niveaux gagnés d'affilée. Un échec, et l'essai est perdu.`, `In progress: ${d.wins}/${DUNGEON_WINS} levels won in a row. One loss and the try is over.`), '', [[fe('Continuer', 'Continue'), () => { $('dlg').hidden = true; }]]); return; }
   if (d.done) { toast(fe("Tu t'es déjà évadé aujourd'hui. Nouvelle évasion demain !", 'You already escaped today. New escape tomorrow!')); return; }
   if (left <= 0) { toast(fe("Plus d'essai aujourd'hui : l'évasion revient demain à 6 h.", 'No tries left today: the escape is back tomorrow at 6 am.')); return; }
-  dialog(fe("L'évasion du cachot", 'Dungeon Escape'), fe(`Gagne ${DUNGEON_WINS} niveaux d'affilée sans échouer pour t'évader et gagner : ${giftLabel(DUNGEON_GIFT)}. Un échec ou un abandon, et l'essai est perdu (${left} essai${left > 1 ? 's' : ''} aujourd'hui).`, `Win ${DUNGEON_WINS} levels in a row without losing to escape and win: ${giftLabel(DUNGEON_GIFT)}. A loss or a give-up ends the try (${left} ${left > 1 ? 'tries' : 'try'} today).`), '',
+  dialog(fe("L'évasion du cachot", 'Dungeon Escape'), fe(`Gagne ${DUNGEON_WINS} niveaux d'affilée sans échouer pour t'évader et gagner : ${giftIcons(DUNGEON_GIFT)}. Un échec ou un abandon, et l'essai est perdu (${left} essai${left > 1 ? 's' : ''} aujourd'hui).`, `Win ${DUNGEON_WINS} levels in a row without losing to escape and win: ${giftIcons(DUNGEON_GIFT)}. A loss or a give-up ends the try (${left} ${left > 1 ? 'tries' : 'try'} today).`), '',
     [[fe('Démarrer', 'Start'), () => { dungeonStart(save, Date.now()); store(); $('dlg').hidden = true; buildHome(); toast(fe("C'est parti : 7 victoires d'affilée !", "Let's go: 7 wins in a row!")); }], [fe('Plus tard', 'Later'), () => { $('dlg').hidden = true; }, true]]);
 };
 $('journeyB').onclick = () => {
   if (!inHome()) return;
   const j = journeyOpen();
   if (!j.open) { toast(fe(`Le passage du fantôme : la prochaine étape s'ouvre après ${j.left} niveau${j.left > 1 ? 'x' : ''} de plus.`, `Ghost's Passage: the next stage opens after ${j.left} more level${j.left > 1 ? 's' : ''}.`)); return; }
-  dialog(fe(`Le passage du fantôme · étape ${j.st}`, `Ghost's Passage · stage ${j.st}`), fe(`Un tas de pierres menace d'ensevelir le petit fantôme ! Fais des alignements pour creuser un chemin jusqu'en bas, du côté de la sortie : dès qu'il est ouvert, les pierres s'écoulent et c'est gagné. Attention, ne creuse pas jusqu'en bas au-dessus de la chambre du fantôme. Pas de limite de coups, aucune vie en jeu. Récompense : ${giftLabel(journeyReward(j.st))}.`, `A pile of stones threatens to bury the little ghost! Make matches to dig a path all the way down, on the exit side: as soon as it opens, the stones pour out and you win. Careful, don't dig all the way down above the ghost's room. No move limit, no lives at stake. Reward: ${giftLabel(journeyReward(j.st))}.`), '',
+  dialog(fe(`Le passage du fantôme · étape ${j.st}`, `Ghost's Passage · stage ${j.st}`), fe(`Un tas de pierres menace d'ensevelir le petit fantôme ! Fais des alignements pour creuser un chemin jusqu'en bas, du côté de la sortie : dès qu'il est ouvert, les pierres s'écoulent et c'est gagné. Attention, ne creuse pas jusqu'en bas au-dessus de la chambre du fantôme. Pas de limite de coups, aucune vie en jeu. Récompense : ${giftIcons(journeyReward(j.st))}.`, `A pile of stones threatens to bury the little ghost! Make matches to dig a path all the way down, on the exit side: as soon as it opens, the stones pour out and you win. Careful, don't dig all the way down above the ghost's room. No move limit, no lives at stake. Reward: ${giftIcons(journeyReward(j.st))}.`), '',
     [[fe('Jouer', 'Play'), () => { $('dlg').hidden = true; start(-1, journeyLevel(j.st)); }], [fe('Plus tard', 'Later'), () => { $('dlg').hidden = true; }, true]]);
 };
 
@@ -4345,7 +4375,7 @@ function buildHome() {
 }
 const hhmm = ms => { const m = Math.ceil(ms / 60000); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
 const msToMidnight = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d - Date.now(); };
-$('shardsB').onclick = () => { const sh = save.shards || { n: 0, level: 0 }; toast(fe(`Réserve d'éclats de lune : chaque case détruite par une pièce spéciale ou un outil rapporte un éclat. À ${shardGoal(sh.level)}, tu gagnes 1 ${giftLabel({ tool: SHARD_TOOLS[sh.level % SHARD_TOOLS.length] })}, puis un nouveau palier commence.`, `Moon shard jar: every square destroyed by a special piece or a tool gives one shard. At ${shardGoal(sh.level)}, you win 1 ${giftLabel({ tool: SHARD_TOOLS[sh.level % SHARD_TOOLS.length] })}, then a new goal starts.`)); };
+$('shardsB').onclick = () => { const sh = save.shards || { n: 0, level: 0 }; toast(fe(`Réserve d'éclats de lune : chaque case détruite par une pièce spéciale ou un outil rapporte un éclat. À ${shardGoal(sh.level)}, tu gagnes 1 ${giftIcons({ tool: SHARD_TOOLS[sh.level % SHARD_TOOLS.length] })}, puis un nouveau palier commence.`, `Moon shard jar: every square destroyed by a special piece or a tool gives one shard. At ${shardGoal(sh.level)}, you win 1 ${giftIcons({ tool: SHARD_TOOLS[sh.level % SHARD_TOOLS.length] })}, then a new goal starts.`)); };
 // Le calendrier : un cadeau par jour, juste en venant
 function calendar() {
   const now = Date.now(), cs = calendarState(save, now), wrap = document.createElement('div');
@@ -4357,19 +4387,19 @@ function calendar() {
     if (d === cs.today && !opened) c.onclick = () => {
       const g = openCalendar(save, Date.now()); if (!g) return; quest('cal');
       store(); updateRes(true); buildHome(); Snd.play('win'); calendar();
-      toast(fe(`Cadeau du ${d} : ${giftLabel(g)} !`, `Gift for day ${d}: ${giftLabel(g)}!`));
+      toast(fe(`Cadeau du ${d} : ${giftIcons(g)} !`, `Gift for day ${d}: ${giftIcons(g)}!`));
     };
     grid.appendChild(c);
   }
   const mois = new Date(now).toLocaleDateString(NUM, { month: 'long' });
-  dialog(fe(`Le calendrier de ${mois}`, `The ${mois} calendar`), cs.opened.includes(cs.today) ? fe(`Le cadeau d'aujourd'hui est ouvert. Reviens demain pour le suivant (les jours manqués sont perdus).`, `Today's gift is open. Come back tomorrow for the next one (missed days are lost).`) : fe(`Touche la case du jour pour ouvrir ton cadeau : ${giftLabel(calendarGiftFor(cs))}.`, `Tap today's box to open your gift: ${giftLabel(calendarGiftFor(cs))}.`), '', [[fe('Fermer', 'Close'), () => { $('dlg').hidden = true; }]], wrap);
+  dialog(fe(`Le calendrier de ${mois}`, `The ${mois} calendar`), cs.opened.includes(cs.today) ? fe(`Le cadeau d'aujourd'hui est ouvert. Reviens demain pour le suivant (les jours manqués sont perdus).`, `Today's gift is open. Come back tomorrow for the next one (missed days are lost).`) : fe(`Touche la case du jour pour ouvrir ton cadeau : ${giftIcons(calendarGiftFor(cs))}.`, `Tap today's box to open your gift: ${giftIcons(calendarGiftFor(cs))}.`), '', [[fe('Fermer', 'Close'), () => { $('dlg').hidden = true; }]], wrap);
 }
 const calendarGiftFor = cs => calendarGift(cs.today, cs.monthDays);
 $('calB').onclick = () => { if (inHome()) calendar(); };
 // La tournée du facteur : une frise de cadeaux par jour, un par niveau gagné
 function mailbag() {
   const ms = mailState(save, Date.now()), wrap = document.createElement('div'); wrap.className = 'frise';
-  MAIL_GIFTS.forEach((g, k) => { const c = document.createElement('div'); c.className = 'gf' + (k < ms.got ? ' got' : k === ms.got ? ' next' : ''); c.innerHTML = `<b>${k < ms.got ? '✓' : k + 1}</b>${giftLabel(g)}`; wrap.appendChild(c); });
+  MAIL_GIFTS.forEach((g, k) => { const c = document.createElement('div'); c.className = 'gf' + (k < ms.got ? ' got' : k === ms.got ? ' next' : ''); c.innerHTML = `<b>${k < ms.got ? '✓' : k + 1}</b>${giftIcons(g)}`; wrap.appendChild(c); });
   const done = ms.got >= MAIL_GIFTS.length;
   dialog(fe('La tournée du facteur', "The Postman's Round"), done ? fe(`Tous les cadeaux du jour sont distribués ! Nouvelle tournée dans ${hhmm(msToReset(Date.now()))}.`, `All of today's gifts are delivered! New round in ${hhmm(msToReset(Date.now()))}.`) : fe(`Chaque niveau gagné aujourd'hui t'apporte le cadeau suivant. Nouvelle tournée chaque jour à 6 h (dans ${hhmm(msToReset(Date.now()))}).`, `Each level you win today brings you the next gift. New round every day at 6 am (in ${hhmm(msToReset(Date.now()))}).`), '', [[fe('Fermer', 'Close'), () => { $('dlg').hidden = true; }]], wrap);
 }
@@ -4386,7 +4416,7 @@ function memory() {
   const fr = document.createElement('div'); fr.className = 'memo-frise'; wrap.appendChild(fr);
   for (let k = 1; k <= MEMO_STAGES; k++) { const i = document.createElement('i'); i.className = (k < m.stage ? 'on' : '') + (k % 5 === 0 ? ' big' : ''); fr.appendChild(i); }
   const grid = document.createElement('div'); grid.className = 'memo'; wrap.appendChild(grid);
-  const info = () => { top.innerHTML = fe(`<span>Étape <b>${m.stage}</b>/${MEMO_STAGES}</span><span>Récompense : ${giftLabel(memoReward(m.stage))}</span><span>Essais <b>${m.tries}</b></span>`, `<span>Stage <b>${m.stage}</b>/${MEMO_STAGES}</span><span>Reward: ${giftLabel(memoReward(m.stage))}</span><span>Tries <b>${m.tries}</b></span>`); };
+  const info = () => { top.innerHTML = fe(`<span>Étape <b>${m.stage}</b>/${MEMO_STAGES}</span><span>Récompense : ${giftIcons(memoReward(m.stage))}</span><span>Essais <b>${m.tries}</b></span>`, `<span>Stage <b>${m.stage}</b>/${MEMO_STAGES}</span><span>Reward: ${giftIcons(memoReward(m.stage))}</span><span>Tries <b>${m.tries}</b></span>`); };
   let first = null, lock = false;
   const btns = m.cards.map((sym, k) => {
     const b = document.createElement('button'); b.setAttribute('aria-label', fe(`Lanterne ${k + 1}`, `Lantern ${k + 1}`));
@@ -4421,7 +4451,7 @@ const bar = (v, max, txt) => `<span class="qbar"><i style="width:${Math.min(100,
 function monthPath() {
   const mo = questsState(save, Date.now()).month, wrap = document.createElement('div');
   const fr = document.createElement('div'); fr.className = 'frise path'; wrap.appendChild(fr);
-  for (let k = 1; k <= PATH_STEPS; k++) { const c = document.createElement('div'); c.className = 'gf' + (k <= mo.steps ? ' got' : k === mo.steps + 1 ? ' next' : '') + (k % 5 === 0 ? ' big' : ''); c.innerHTML = `<b>${k <= mo.steps ? '✓' : k}</b>${giftLabel(pathGift(k))}`; fr.appendChild(c); }
+  for (let k = 1; k <= PATH_STEPS; k++) { const c = document.createElement('div'); c.className = 'gf' + (k <= mo.steps ? ' got' : k === mo.steps + 1 ? ' next' : '') + (k % 5 === 0 ? ' big' : ''); c.innerHTML = `<b>${k <= mo.steps ? '✓' : k}</b>${giftIcons(pathGift(k))}`; fr.appendChild(c); }
   const into = mo.pts - mo.steps * PATH_PTS;
   const head = document.createElement('div'); head.innerHTML = mo.steps >= PATH_STEPS ? fe('<p>Tout le chemin est parcouru ce mois-ci, bravo !</p>', '<p>You walked the whole path this month, well done!</p>') : bar(into, PATH_PTS, fe(`${into} / ${PATH_PTS} lanternes avant le palier ${mo.steps + 1}`, `${into} / ${PATH_PTS} lanterns before step ${mo.steps + 1}`)); wrap.prepend(head);
   dialog(fe('Le chemin des lanternes du mois', "The Month's Lantern Path"), fe(`Chaque niveau gagné allume des lanternes sur le chemin : 1, 2 pour un niveau difficile ou spécial, 3 pour une Veillée. Toutes les ${PATH_PTS} lanternes, un palier et son cadeau. Le chemin repart de zéro le 1er du mois (dans ${daysLeftMonth()} jour${daysLeftMonth() > 1 ? 's' : ''}).`, `Each level you win lights lanterns along the path: 1, 2 for a hard or special level, 3 for a Vigil. Every ${PATH_PTS} lanterns, a step and its gift. The path starts over on the 1st of the month (in ${daysLeftMonth()} day${daysLeftMonth() > 1 ? 's' : ''}).`), '', [[fe('Fermer', 'Close'), closeDlg]], wrap);
@@ -4430,14 +4460,14 @@ function monthPath() {
 function weekGoals() {
   const wk = questsState(save, Date.now()).week, wrap = document.createElement('div');
   const top = FEATHER_GIFTS.at(-1).at;
-  wrap.innerHTML = fe(`<div class="qfeath">${bar(wk.feathers, top, `${wk.feathers} / ${top} plumes`)}<div class="qgifts">${FEATHER_GIFTS.map((f, k) => `<span class="${k < wk.gifts ? 'got' : ''}"><b>${k < wk.gifts ? '✓' : f.at}</b>${giftLabel(f.g)}</span>`).join('')}</div></div>`, `<div class="qfeath">${bar(wk.feathers, top, `${wk.feathers} / ${top} feathers`)}<div class="qgifts">${FEATHER_GIFTS.map((f, k) => `<span class="${k < wk.gifts ? 'got' : ''}"><b>${k < wk.gifts ? '✓' : f.at}</b>${giftLabel(f.g)}</span>`).join('')}</div></div>`)
+  wrap.innerHTML = fe(`<div class="qfeath">${bar(wk.feathers, top, `${wk.feathers} / ${top} plumes`)}<div class="qgifts">${FEATHER_GIFTS.map((f, k) => `<span class="${k < wk.gifts ? 'got' : ''}"><b>${k < wk.gifts ? '✓' : f.at}</b>${giftIcons(f.g)}</span>`).join('')}</div></div>`, `<div class="qfeath">${bar(wk.feathers, top, `${wk.feathers} / ${top} feathers`)}<div class="qgifts">${FEATHER_GIFTS.map((f, k) => `<span class="${k < wk.gifts ? 'got' : ''}"><b>${k < wk.gifts ? '✓' : f.at}</b>${giftIcons(f.g)}</span>`).join('')}</div></div>`)
     + `<ul class="qlist">${WEEK_GOALS.map(q => { const v = Math.min(q.n, wk.c[q.ev] || 0), ok = v >= q.n; return `<li class="${ok ? 'ok' : ''}"><span class="qt">${ok ? '✓ ' : ''}${q.txt}</span>${bar(v, q.n, `${v.toLocaleString(NUM)} / ${q.n.toLocaleString(NUM)}`)}<span class="qp">+${q.p}</span></li>`; }).join('')}</ul>`;
   dialog(fe('Les objectifs de la semaine', "This Week's Goals"), fe(`Les mêmes chaque semaine : chacun rapporte des plumes, et la barre de plumes ouvre 4 cadeaux. Nouvelle semaine le lundi à 6 h (dans ${daysLeftWeek()} jour${daysLeftWeek() > 1 ? 's' : ''}).`, `The same every week: each one gives feathers, and the feather bar opens 4 gifts. New week on Monday at 6 am (in ${daysLeftWeek()} day${daysLeftWeek() > 1 ? 's' : ''}).`), '', [[fe('Fermer', 'Close'), closeDlg]], wrap);
 }
 function medals() {
   const mo = questsState(save, Date.now()).month, wrap = document.createElement('div');
   wrap.innerHTML = `<ul class="qlist med">${MEDALS.map(m => { const v = mo.c[m.ev] || 0; return `<li><span class="qt">${m.txt} <small>(${v})</small></span><span class="mds">${m.at.map(a => `<i class="${v >= a ? 'on' : ''}">${a}</i>`).join('')}</span></li>`; }).join('')}</ul>`
-    + `<div class="frise path">${MEDAL_GIFTS.map((g, k) => `<div class="gf${k < mo.medals ? ' got' : k === mo.medals ? ' next' : ''}${k === 12 ? ' big' : ''}"><b>${k < mo.medals ? '✓' : k + 1}</b>${giftLabel(g)}</div>`).join('')}</div>`;
+    + `<div class="frise path">${MEDAL_GIFTS.map((g, k) => `<div class="gf${k < mo.medals ? ' got' : k === mo.medals ? ' next' : ''}${k === 12 ? ' big' : ''}"><b>${k < mo.medals ? '✓' : k + 1}</b>${giftIcons(g)}</div>`).join('')}</div>`;
   setTimeout(() => wrap.querySelector('.next')?.scrollIntoView({ block: 'nearest', inline: 'center' }), 50);
   dialog(fe('Les médailles du mois', "The Month's Medals"), fe(`Réussis les jeux annexes pour gagner des médailles (le nombre à atteindre est écrit dessus) ; chaque médaille ouvre le cadeau suivant. Tout repart de zéro le 1er du mois (dans ${daysLeftMonth()} jour${daysLeftMonth() > 1 ? 's' : ''}).`, `Complete the side games to win medals (the number to reach is written on each); each medal opens the next gift. Everything starts over on the 1st of the month (in ${daysLeftMonth()} day${daysLeftMonth() > 1 ? 's' : ''}).`), '', [[fe('Fermer', 'Close'), closeDlg]], wrap);
 }
@@ -4457,11 +4487,11 @@ function album() {
       b.innerHTML = `${fresh ? '<i class="dot"></i>' : ''}<b>${name}</b><span>${done ? '✓ complet' : `${n}/${ALBUM_SIZE}`}</span>`;
       b.onclick = () => page(a); g.appendChild(b);
     });
-    wrap.insertAdjacentHTML('beforeend', fe(`<p class="alb-sum">Grand prix des 15 albums : ${giftLabel(ALBUM_PRIZE)}${al.prize ? ' ✓' : ''}</p>`, `<p class="alb-sum">Grand prize for all 15 albums: ${giftLabel(ALBUM_PRIZE)}${al.prize ? ' ✓' : ''}</p>`));
+    wrap.insertAdjacentHTML('beforeend', fe(`<p class="alb-sum">Grand prix des 15 albums : ${giftIcons(ALBUM_PRIZE)}${al.prize ? ' ✓' : ''}</p>`, `<p class="alb-sum">Grand prize for all 15 albums: ${giftIcons(ALBUM_PRIZE)}${al.prize ? ' ✓' : ''}</p>`));
   };
   const page = a => {
     const done = al.done.includes(a); wrap.dataset.a = a; $('dP').hidden = true;
-    wrap.innerHTML = fe(`<div class="alb-head" style="--h:${(a * 47) % 360}"><b>${ALBUMS[a][0]}</b><span>${albumCount(save, a)}/${ALBUM_SIZE} · récompense : ${giftLabel(albumGift(a))}${done ? ' ✓' : ''}</span></div>`, `<div class="alb-head" style="--h:${(a * 47) % 360}"><b>${ALBUMS[a][0]}</b><span>${albumCount(save, a)}/${ALBUM_SIZE} · reward: ${giftLabel(albumGift(a))}${done ? ' ✓' : ''}</span></div>`);
+    wrap.innerHTML = fe(`<div class="alb-head" style="--h:${(a * 47) % 360}"><b>${ALBUMS[a][0]}</b><span>${albumCount(save, a)}/${ALBUM_SIZE} · récompense : ${giftIcons(albumGift(a))}${done ? ' ✓' : ''}</span></div>`, `<div class="alb-head" style="--h:${(a * 47) % 360}"><b>${ALBUMS[a][0]}</b><span>${albumCount(save, a)}/${ALBUM_SIZE} · reward: ${giftIcons(albumGift(a))}${done ? ' ✓' : ''}</span></div>`);
     const g = document.createElement('div'); g.className = 'cards'; wrap.appendChild(g);
     ALBUMS[a][1].forEach((name, k) => {
       const id = cardId(a, k), n = al.have[id] || 0, st = cardStars(k);
@@ -4537,10 +4567,10 @@ function buildTools() {
     b.onclick = () => {
       if (busy || over || !game || game.isTetra) return;
       if (toolSel === T.id) { toolSel = null; buildTools(); return; }
-      if (!save.test && !n && save.coins < ECO.toolCost[T.id]) { toast(fe(`${T.name} : ${ECO.toolCost[T.id]} pièces, tu n'en as pas assez.`, `${T.name}: ${ECO.toolCost[T.id]} coins, you don't have enough.`)); return; }
+      if (!save.test && !n && save.coins < ECO.toolCost[T.id]) { toast(fe(`${T.name} : ${coinsIco(ECO.toolCost[T.id])}, tu n'en as pas assez.`, `${T.name}: ${coinsIco(ECO.toolCost[T.id])}, you don't have enough.`)); return; }
       if (T.id === 'owl' || T.id === 'grimoire') { applyTool(T.id, null); return; }
       toolSel = T.id; buildTools();
-      toast(fe(`${T.name}${!save.test && !n ? ` (${ECO.toolCost[T.id]} pièces)` : ''} : touche la case visée.`, `${T.name}${!save.test && !n ? ` (${ECO.toolCost[T.id]} coins)` : ''}: tap the square you want.`));
+      toast(fe(`${T.name}${!save.test && !n ? ` (${coinsIco(ECO.toolCost[T.id])})` : ''} : touche la case visée.`, `${T.name}${!save.test && !n ? ` (${coinsIco(ECO.toolCost[T.id])})` : ''}: tap the square you want.`));
     };
     box.appendChild(b);
   });
@@ -4586,7 +4616,7 @@ function preLevel(l) {
   if (save.lives <= 0 && !save.test) {
     const ms = syncLives(save, Date.now());
     dialog(fe('Plus de vies', 'No lives left'), fe(`Une nouvelle vie arrive dans ${mmss(ms)}. Tu peux aussi remplir tes ${ECO.maxLives} vies pour ${ECO.refillCost} pièces (tu en as ${save.coins.toLocaleString(NUM)}).`, `A new life arrives in ${mmss(ms)}. You can also refill your ${ECO.maxLives} lives for ${ECO.refillCost} coins (you have ${save.coins.toLocaleString('en-US')}).`), '',
-      [[fe(`Remplir · ${ECO.refillCost} pièces`, `Refill · ${ECO.refillCost} coins`), () => { if (refillLives(save)) { store(); updateRes(true); preLevel(l); } else toast(fe('Pas assez de pièces…', 'Not enough coins…')); }], [fe('Attendre', 'Wait'), goHome, true]]);
+      [[fe(`${ICON.heart}×${ECO.maxLives} · ${coinsIco(ECO.refillCost)}`, `${ICON.heart}×${ECO.maxLives} · ${coinsIco(ECO.refillCost)}`), () => { if (refillLives(save)) { store(); updateRes(true); preLevel(l); } else toast(fe('Pas assez de pièces…', 'Not enough coins…')); }], [fe('Attendre', 'Wait'), goHome, true]]);
     return;
   }
   const gifts = streakGifts(save.streak), chosen = new Set();
@@ -4600,7 +4630,7 @@ function preLevel(l) {
       b.setAttribute('aria-pressed', gift || chosen.has(B.id));
       b.appendChild(boosterIcon(B.id));
       const t = document.createElement('b'); t.textContent = B.name; b.appendChild(t);
-      const u = document.createElement('span'); u.textContent = gift ? 'offert' : n ? `×${n}` : fe(`${ECO.boosterCost[B.id]} pièces`, `${ECO.boosterCost[B.id]} coins`); b.appendChild(u);
+      const u = document.createElement('span'); u.innerHTML = gift ? fe('offert', 'free') : n ? `×${n}` : coinsIco(ECO.boosterCost[B.id]); b.appendChild(u);
       b.onclick = () => {
         if (gift) return;
         if (chosen.has(B.id)) chosen.delete(B.id);
@@ -4647,7 +4677,7 @@ function specialWin(L, rew, mailTxt = '') {
   const first = !save.specialGift?.[L.id];
   if (first) { save.specialGift = { ...(save.specialGift || {}), [L.id]: true }; SPECIAL_GIFT.give(save); store(); buildTools(); }
   dialog(fe('Niveau spécial réussi !', 'Special level cleared!'), fe(`${L.name} est résolu.${mailTxt} ${first ? `Cadeau spécial : ${SPECIAL_GIFT.txt} (cadeau provisoire, en attendant le vrai).` : 'Le cadeau spécial a déjà été donné pour ce niveau.'}`, `${L.name} is solved.${mailTxt} ${first ? `Special gift: ${SPECIAL_GIFT.txt} (a placeholder gift until the real one).` : 'The special gift was already given for this level.'}`),
-    fe(`+${rew.coins} pièces · +${rew.fioles} fioles`, `+${rew.coins} coins · +${rew.fioles} vials`),
+    fe(`+${coinsIco(rew.coins)} +${fiolesIco(rew.fioles)}`, `+${coinsIco(rew.coins)} +${fiolesIco(rew.fioles)}`),
     [[fe('Retour au village', 'Back to the village'), goHome], [fe('Niveaux spéciaux', 'Special levels'), () => { goHome(); specials(); }, true]]);
   for (let k = 0; k < 40; k++) burst(Math.floor(Math.random() * N), ['#c9b6ff', '#fff4cf', '#8eeadb'][k % 3], 2, { v: .08 });
 }
@@ -4675,7 +4705,7 @@ function chantier() {
     const h = document.createElement('h3'); h.textContent = D.name + (save.chests[D.key || D.name] ? fe(' · coffre ouvert', ' · chest opened') : ''); wrap.appendChild(h);
     D.decos.forEach(x => {
       const row = document.createElement('div'); row.className = 'deco';
-      const n = document.createElement('span'); n.textContent = `${x.name} · ${ECO.decoPrice} ${fe("fioles", "vials")}`; row.appendChild(n);
+      const n = document.createElement('span'); n.innerHTML = `${x.name} ${fiolesIco(ECO.decoPrice)}`; row.appendChild(n);
       if (save.deco[x.id]) { const ok = document.createElement('span'); ok.className = 'ok'; ok.textContent = fe('Construit', 'Built'); row.appendChild(ok); }
       else {
         const b = document.createElement('button'); b.className = 'btn' + ((save.fioles || 0) < ECO.decoPrice ? ' short' : ''); b.textContent = fe('Construire', 'Build');
@@ -4686,7 +4716,7 @@ function chantier() {
           const chest = openChestIfComplete(save, D);
           store(); updateRes(true); Snd.play('special');
           renderScene(k); updateVillage();
-          if (chest) { dialog(fe(`${D.name} est entièrement décoré !`, `${D.name} is fully decorated!`), fe(`Le coffre du quartier s'ouvre : ${chest.coins} pièces et un bonus de chaque sorte.`, `The district chest opens: ${chest.coins} coins and one booster of each kind.`), fe(`+${chest.coins} pièces`, `+${chest.coins} coins`), [[fe('Merci !', 'Thanks!'), () => { $('dlg').hidden = true; if (inHome()) { buildHome(); return; } if (!started) preLevel(cur); else if (game.won() || game.lost()) start(cur); else over = false; }]]); return; }
+          if (chest) { dialog(fe(`${D.name} est entièrement décoré !`, `${D.name} is fully decorated!`), fe(`Le coffre du quartier s'ouvre : ${chest.coins} pièces et un bonus de chaque sorte.`, `The district chest opens: ${chest.coins} coins and one booster of each kind.`), fe(`+${coinsIco(chest.coins)}`, `+${coinsIco(chest.coins)}`), [[fe('Merci !', 'Thanks!'), () => { $('dlg').hidden = true; if (inHome()) { buildHome(); return; } if (!started) preLevel(cur); else if (game.won() || game.lost()) start(cur); else over = false; }]]); return; }
           // mise à jour sur place : la liste ne bouge pas (elle remontait tout en haut quand on la reconstruisait)
           const ok = document.createElement('span'); ok.className = 'ok'; ok.textContent = fe('Construit', 'Built'); b.replaceWith(ok);
           $('dP').textContent = intro();
@@ -4898,7 +4928,7 @@ function inviteScreen(asNew = false, err = '') {
   let av = 0;
   wrap.querySelectorAll('.av').forEach(b => b.onclick = () => { av = +b.dataset.k; wrap.querySelectorAll('.av').forEach(x => x.classList.toggle('on', x === b)); });
   const go = () => {
-    const name = wrap.querySelector('.nm').value.trim(), code = wrap.querySelector('.code').value;
+    const name = wrap.querySelector('.nm').value.replace(/[<>&"]/g, '').trim(), code = wrap.querySelector('.code').value;
     if (!name) return inviteScreen(asNew, fe('Choisis un pseudo.', 'Pick a username.'));
     const role = checkInvite(code);
     if (!role) return inviteScreen(asNew, fe("Ce code d'invitation n'est pas valable.", 'This invitation code is not valid.'));
@@ -4962,7 +4992,7 @@ function editUser(id) {
   wrap.querySelectorAll('.av').forEach(b => b.onclick = () => { av = +b.dataset.k; wrap.querySelectorAll('.av').forEach(x => x.classList.toggle('on', x === b)); });
   const q = c => wrap.querySelector(c);
   const saveIt = () => {
-    u.name = q('.nm').value.trim() || u.name || fe('Joueur', 'Player'); u.avatar = av;
+    u.name = q('.nm').value.replace(/[<>&"]/g, '').trim() || u.name || fe('Joueur', 'Player'); u.avatar = av;
     if (!setRole(USERS, u.id, q('.role').value)) toast(fe('Il faut garder au moins un admin.', 'You must keep at least one admin.'));
     u.blocked = !isAdmin(u) && q('.blk').checked;
     u.hours = !isAdmin(u) && q('.hrs').checked ? { from: +q('.hf').value, to: +q('.ht').value } : null;
