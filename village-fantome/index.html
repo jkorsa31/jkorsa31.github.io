@@ -300,6 +300,7 @@ html,body{touch-action:manipulation}
 .frise .gf .gi svg,.frise .gf .gi .gim,.qgifts .gi svg,.qgifts .gi .gim{width:22px;height:22px}
 .frise .gf .gi,.qgifts .gi{font-size:12px}
 .dlg p .gi svg,.dlg p .gi .gim,.memo-top .gi svg,.memo-top .gi .gim{width:20px;height:20px}
+textarea.backup{width:100%;box-sizing:border-box;font:12px/1.3 ui-monospace,monospace;padding:8px;border-radius:10px;border:1px solid #3d468f;background:#141a4a;color:#dfe3ff;resize:none;word-break:break-all}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -377,7 +378,7 @@ html,body{touch-action:manipulation}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.16.0 · 2026-12-06";
+const __BUILD__ = "0.16.1 · 2026-12-06";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -4842,11 +4843,13 @@ function settings() {
   if (ADMIN) {
     row(fe('Mode test', 'Test mode'), () => !!save.test, () => $('testB').click());
     row(fe('Joueurs et accès', 'Players and access'), () => `${USERS.users.length} ›`, () => adminPanel());
+    row(fe('Sauvegarde de la progression', 'Progress backup'), () => '›', () => backupDlg());
   }
   const help = document.createElement('button'); help.className = 'btn ghost'; help.textContent = fe('Comment jouer', 'How to play');
   help.onclick = () => helpDlg(); wrap.appendChild(help);
   const btns = [[fe('Fermer', 'Close'), () => { $('dlg').hidden = true; if (!inHome()) over = wasOver; }]];
   if (!inHome() && !curL?.journey) btns.push([fe('↻ Recommencer', '↻ Start over'), () => { $('dlg').hidden = true; over = wasOver; $('restart').click(); }, true]);
+  if (HOSTED) { const up = document.createElement('button'); up.className = 'btn ghost small'; up.textContent = fe('Chercher une mise à jour', 'Check for updates'); up.onclick = () => checkUpdate(true); wrap.appendChild(up); }
   const ver = document.createElement('p'); ver.className = 'version'; ver.textContent = `${fe('Version', 'Version')} ${VERSION}`; wrap.appendChild(ver);
   dialog(fe('Réglages', 'Settings'), '', '', btns, wrap);
   settings.wasOver = wasOver;
@@ -4938,7 +4941,7 @@ function inviteScreen(asNew = false, err = '') {
   wrap.querySelector('.code').onkeydown = e => { if (e.key === 'Enter') go(); };
   dialog(asNew ? fe('Nouveau joueur', 'New player') : fe('Bienvenue au village !', 'Welcome to the village!'),
     fe("Le village est sur invitation : crée ton pseudo et tape le code d'invitation qu'on t'a donné.", 'The village is invitation-only: create your username and type the invitation code you were given.'), '',
-    asNew ? [[fe('Entrer', 'Enter'), go], [fe('Annuler', 'Cancel'), () => whoPlays(false), true]] : [[fe('Entrer', 'Enter'), go]], wrap);
+    asNew ? [[fe('Entrer', 'Enter'), go], [fe('Annuler', 'Cancel'), () => whoPlays(false), true]] : [[fe('Entrer', 'Enter'), go], [fe("J'ai une sauvegarde", 'I have a backup'), () => restoreDlg(), true]], wrap);
   setTimeout(() => wrap.querySelector('.nm').focus(), 560);
 }
 async function startupGate() {
@@ -5037,6 +5040,62 @@ window.visualViewport?.addEventListener('resize', () => { if (inHome() && window
 // iPhone : après avoir tapé dans un champ, le clavier peut laisser la page décalée (les boutons ne répondent
 // plus là où on les voit) ; on la remet en place quand le clavier se ferme
 document.addEventListener('focusout', e => { if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) setTimeout(() => { if (!document.activeElement || !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) window.scrollTo(0, 0); }, 60); });
+// ---------- Mises à jour (adresses web) ----------
+// L'appli de l'écran d'accueil ne se recharge pas toute seule : on compare la version installée à celle du site
+// (version.json, écrit par tools/deploy.sh) au lancement, au retour dans l'appli et toutes les heures.
+const HOSTED = (location.protocol === 'https:' && /(^|\.)(jobeko\.fr|github\.io)$/.test(location.hostname)) || location.hostname === 'localhost';
+const vnum = v => String(v).split(' ')[0].split('.').map(Number);
+const newer = (a, b) => { const x = vnum(a), y = vnum(b); for (let k = 0; k < 3; k++) { if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) > (y[k] || 0); } return false; };
+async function checkUpdate(manual = false) {
+  if (!HOSTED) return;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); const { version } = await r.json();
+    if (newer(version, VERSION)) {
+      dialog(fe('Nouvelle version !', 'New version!'), fe(`La version ${version} du village est prête (tu as la ${VERSION.split(' ')[0]}). Ta progression est gardée.`, `Version ${version} of the village is ready (you have ${VERSION.split(' ')[0]}). Your progress is kept.`), '',
+        [[fe('Mettre à jour', 'Update'), async () => { try { const rg = await navigator.serviceWorker?.getRegistration(); await rg?.update(); } catch (e) {} location.reload(); }], [fe('Plus tard', 'Later'), () => { $('dlg').hidden = true; }, true]]);
+    } else if (manual) toast(fe(`Tu as la dernière version (${VERSION.split(' ')[0]}).`, `You have the latest version (${VERSION.split(' ')[0]}).`));
+  } catch (e) { if (manual) toast(fe('Pas de réseau : impossible de vérifier.', 'No network: cannot check.')); }
+}
+if (HOSTED) {
+  setTimeout(() => { if (inHome() && USERS.invited) checkUpdate(); }, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && inHome() && $('dlg').hidden) checkUpdate(); });
+  setInterval(() => { if (inHome() && $('dlg').hidden) checkUpdate(); }, 3600e3);
+}
+// ---------- Sauvegarde de la progression (admin) ----------
+// Toutes les données du jeu sur cet appareil (joueurs et progressions) en un seul code à garder (Notes, e-mail…),
+// pour les retrouver après avoir recréé le raccourci ou sur un autre appareil.
+const B64 = { enc: s => btoa(unescape(encodeURIComponent(s))), dec: s => decodeURIComponent(escape(atob(s))) };
+function exportCode() {
+  const data = {};
+  for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (key.startsWith('village-fantome')) data[key] = localStorage.getItem(key); }
+  return 'VF1:' + B64.enc(JSON.stringify(data));
+}
+function importCode(code) {
+  const c = String(code).trim(); if (!c.startsWith('VF1:')) return false;
+  let data; try { data = JSON.parse(B64.dec(c.slice(4))); } catch (e) { return false; }
+  if (!data || !data['village-fantome-users']) return false;
+  Object.keys(localStorage).filter(k => k.startsWith('village-fantome')).forEach(k => localStorage.removeItem(k));
+  Object.entries(data).forEach(([k, v]) => { if (k.startsWith('village-fantome')) localStorage.setItem(k, v); });
+  return true;
+}
+function backupDlg() {
+  const wrap = document.createElement('div'); wrap.className = 'settings';
+  const ta = document.createElement('textarea'); ta.className = 'backup'; ta.rows = 4; ta.readOnly = true; ta.value = exportCode(); wrap.appendChild(ta);
+  const b = (t, f) => { const x = document.createElement('button'); x.className = 'btn ghost small'; x.textContent = t; x.onclick = f; wrap.appendChild(x); };
+  if (navigator.share) b(fe('Envoyer (Notes, e-mail…)', 'Share (Notes, e-mail…)'), () => navigator.share({ title: fe('Sauvegarde Village Fantôme', 'Ghost Village backup'), text: ta.value }).catch(() => {}));
+  b(fe('Copier', 'Copy'), async () => { try { await navigator.clipboard.writeText(ta.value); toast(fe('Code copié.', 'Code copied.')); } catch (e) { ta.select(); toast(fe('Sélectionne le texte et copie-le.', 'Select the text and copy it.')); } });
+  b(fe('Restaurer une sauvegarde', 'Restore a backup'), () => restoreDlg());
+  dialog(fe('Sauvegarde de la progression', 'Progress backup'), fe("Ce code contient tous les joueurs et leurs progressions sur cet appareil. Garde-le (dans Notes par exemple) : il permet de tout retrouver après avoir recréé le raccourci, ou sur un autre appareil.", 'This code holds all players and their progress on this device. Keep it (in Notes, say): it brings everything back after recreating the shortcut, or on another device.'), '',
+    [[fe('Retour', 'Back'), () => settings()]], wrap);
+}
+function restoreDlg(err = '') {
+  const wrap = document.createElement('div'); wrap.className = 'settings';
+  const ta = document.createElement('textarea'); ta.className = 'backup'; ta.rows = 4; ta.placeholder = 'VF1:…'; wrap.appendChild(ta);
+  if (err) { const e = document.createElement('p'); e.className = 'pin-err'; e.textContent = err; wrap.appendChild(e); }
+  dialog(fe('Restaurer une sauvegarde', 'Restore a backup'), fe('Colle le code de sauvegarde. Attention : tout ce qui est sur cet appareil sera remplacé.', 'Paste the backup code. Careful: everything on this device will be replaced.'), '',
+    [[fe('Restaurer', 'Restore'), () => { if (importCode(ta.value)) { sess.set('user', ''); location.reload(); } else restoreDlg(fe("Ce code n'est pas une sauvegarde valable.", 'This is not a valid backup code.')); }], [fe('Annuler', 'Cancel'), () => USERS.invited ? backupDlg() : inviteScreen(), true]], wrap);
+}
+// sur l'écran d'invitation aussi : « J'ai une sauvegarde » (raccourci recréé)
 let unlocked = false;
 document.addEventListener('pointerdown', () => { if (!unlocked) { unlocked = true; Snd.unlock(); } }, { capture: true });
 
