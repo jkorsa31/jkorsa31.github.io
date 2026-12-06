@@ -301,6 +301,15 @@ html,body{touch-action:manipulation}
 .frise .gf .gi,.qgifts .gi{font-size:12px}
 .dlg p .gi svg,.dlg p .gi .gim,.memo-top .gi svg,.memo-top .gi .gim{width:20px;height:20px}
 textarea.backup{width:100%;box-sizing:border-box;font:12px/1.3 ui-monospace,monospace;padding:8px;border-radius:10px;border:1px solid #3d468f;background:#141a4a;color:#dfe3ff;resize:none;word-break:break-all}
+/* cadeaux qui filent vers leur place */
+.fly{position:fixed;left:0;top:0;z-index:70;pointer-events:none;font-size:22px;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.6);filter:drop-shadow(0 0 8px rgba(255,220,130,.7));will-change:transform}
+.fly .gi svg,.fly .gi .gim{width:34px;height:34px}
+.fly .gis{gap:6px}
+.bump{animation:bump .45s ease}
+@keyframes bump{40%{transform:scale(1.18)}100%{transform:none}}
+body.mode-home .hres .bump{animation:bump .45s ease}
+/* à l'accueil, les messages s'affichent dans le ciel, plus sur le bouton « Niveau » */
+body.mode-home .toast{bottom:auto;top:44%}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -378,7 +387,7 @@ textarea.backup{width:100%;box-sizing:border-box;font:12px/1.3 ui-monospace,mono
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.16.1 · 2026-12-06";
+const __BUILD__ = "0.17.0 · 2026-12-06";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -2608,15 +2617,15 @@ function track(save, ev, n = 1, now = Date.now()) {
   const { week, month } = questsState(save, now), out = [];
   if (ev === 'pts') {
     month.pts += n;
-    while (month.steps < PATH_STEPS && month.pts >= (month.steps + 1) * PATH_PTS) { month.steps++; const g = pathGift(month.steps); giveGift(save, g); out.push({ txt: fe(`Chemin du mois, palier ${month.steps}`, `Lantern Path, step ${month.steps}`), gift: g }); }
+    while (month.steps < PATH_STEPS && month.pts >= (month.steps + 1) * PATH_PTS) { month.steps++; const g = pathGift(month.steps); giveGift(save, g); out.push({ txt: fe(`Chemin du mois, palier ${month.steps}`, `Lantern Path, step ${month.steps}`), gift: g, src: 'month' }); }
     return out;
   }
   const before = { ...week.c }; week.c[ev] = (week.c[ev] || 0) + n; month.c[ev] = (month.c[ev] || 0) + n;
-  for (const q of WEEK_GOALS) if (q.ev === ev && (before[ev] || 0) < q.n && week.c[ev] >= q.n) out.push({ txt: fe(`Objectif de la semaine réussi : ${q.txt} (+${q.p} plumes)`, `Weekly goal done: ${q.txt} (+${q.p} feathers)`) });
+  for (const q of WEEK_GOALS) if (q.ev === ev && (before[ev] || 0) < q.n && week.c[ev] >= q.n) out.push({ txt: fe(`Objectif de la semaine réussi : ${q.txt} (+${q.p} plumes)`, `Weekly goal done: ${q.txt} (+${q.p} feathers)`), src: 'week', feathers: q.p });
   week.feathers = feathersOf(week.c);
-  while (week.gifts < FEATHER_GIFTS.length && week.feathers >= FEATHER_GIFTS[week.gifts].at) { const g = FEATHER_GIFTS[week.gifts++].g; giveGift(save, g); out.push({ txt: fe(`${FEATHER_GIFTS[week.gifts - 1].at} plumes`, `${FEATHER_GIFTS[week.gifts - 1].at} feathers`), gift: g }); }
+  while (week.gifts < FEATHER_GIFTS.length && week.feathers >= FEATHER_GIFTS[week.gifts].at) { const g = FEATHER_GIFTS[week.gifts++].g; giveGift(save, g); out.push({ txt: fe(`${FEATHER_GIFTS[week.gifts - 1].at} plumes`, `${FEATHER_GIFTS[week.gifts - 1].at} feathers`), gift: g, src: 'week' }); }
   const mc = medalCount(month.c);
-  while (month.medals < mc && month.medals < MEDAL_GIFTS.length) { const g = MEDAL_GIFTS[month.medals++]; giveGift(save, g); out.push({ txt: fe(`Médaille n° ${month.medals}`, `Medal #${month.medals}`), gift: g }); }
+  while (month.medals < mc && month.medals < MEDAL_GIFTS.length) { const g = MEDAL_GIFTS[month.medals++]; giveGift(save, g); out.push({ txt: fe(`Médaille n° ${month.medals}`, `Medal #${month.medals}`), gift: g, src: 'medal' }); }
   return out;
 }
 // Une visite par jour compte pour l'objectif « venir 5 jours »
@@ -2676,12 +2685,12 @@ function openPack(save, kind, rand = Math.random) {
     if (al.have[id]) { dup += DUP_COINS[cardStars(k)]; al.have[id]++; names.push(ALBUMS[a][1][k] + fe(' (doublon)', ' (duplicate)')); continue; }
     al.have[id] = 1; al.fresh[id] = true; names.push(ALBUMS[a][1][k] + (cardStars(k) > 1 ? ' ' + '★'.repeat(cardStars(k)) : ''));
     if (!al.done.includes(a) && ALBUMS[a][1].every((_, j) => al.have[cardId(a, j)])) {
-      al.done.push(a); const g = albumGift(a); giveGift(save, g); msgs.push({ txt: fe(`Album « ${ALBUMS[a][0]} » complet`, `Album “${ALBUMS[a][0]}” complete`), gift: g });
-      if (al.done.length === ALBUMS.length && !al.prize) { al.prize = true; giveGift(save, ALBUM_PRIZE); msgs.push({ txt: fe('Les 15 albums sont complets : le grand prix', 'All 15 albums complete: the grand prize'), gift: ALBUM_PRIZE }); }
+      al.done.push(a); const g = albumGift(a); giveGift(save, g); msgs.push({ txt: fe(`Album « ${ALBUMS[a][0]} » complet`, `Album “${ALBUMS[a][0]}” complete`), gift: g, src: 'album' });
+      if (al.done.length === ALBUMS.length && !al.prize) { al.prize = true; giveGift(save, ALBUM_PRIZE); msgs.push({ txt: fe('Les 15 albums sont complets : le grand prix', 'All 15 albums complete: the grand prize'), gift: ALBUM_PRIZE, src: 'album' }); }
     }
   }
   if (dup) save.coins += dup;
-  al.news.push({ txt: fe(`Paquet ${P.name} : ${names.join(', ')}${dup ? ` · doublons : +${dup} pièces` : ''}`, `${{ 2: 'Bronze', 3: 'Silver', 4: 'Gold' }[P.n]} pack: ${names.join(', ')}${dup ? ` · duplicates: +${dup} coins` : ''}`) }, ...msgs);
+  al.news.push({ txt: fe(`Paquet ${P.name} : ${names.join(', ')}${dup ? ` · doublons : +${dup} pièces` : ''}`, `${{ 2: 'Bronze', 3: 'Silver', 4: 'Gold' }[P.n]} pack: ${names.join(', ')}${dup ? ` · duplicates: +${dup} coins` : ''}`) , src: 'album', pack: kind }, ...msgs);
   return { cards, dup };
 }
 const albumCount = (save, a) => ALBUMS[a][1].filter((_, k) => albumState(save).have[cardId(a, k)]).length;
@@ -3824,13 +3833,59 @@ function burstAt(x, y, col, n = 7, opts = {}) {
   }
 }
 // annonces des défis (chemin du mois, objectifs de la semaine, médailles), à la file
-const notes = []; let noteT = 0;
+const notes = []; let noteRun = false;
+// Les cadeaux gagnés ne s'annoncent plus par un message : leurs symboles apparaissent sur l'icône qui les donne
+// (chemin du mois, plumes, médailles, album…) puis filent vers l'endroit où ils sont rangés (pièces en haut,
+// outils et bonus vers le bouton « Niveau », cartes vers l'album). Joué seulement à l'accueil, fenêtre fermée.
 function announce(list = []) {
   const al = albumState(save); if (al.news.length) { list = [...list, ...al.news]; al.news = []; store(); }   // paquets de cartes ouverts
-  if (!list.length) return;
-  notes.push(...list); if (inHome()) buildHome();
-  if (!noteT) (function next() { const n = notes.shift(); if (!n) { noteT = 0; return; } toast(n.gift ? `${n.txt} : ${giftIcons(n.gift)} !` : n.txt); if (n.gift) Snd.play('win'); noteT = setTimeout(next, 2000); })();
+  notes.push(...list);
+  if (!notes.length || noteRun || !inHome() || !$('dlg').hidden) return;
+  buildHome(); noteRun = true;
+  (async function next() {
+    const n = notes.shift();
+    if (!n || !inHome() || !$('dlg').hidden) { if (n) notes.unshift(n); noteRun = false; return; }
+    await flyNote(n); setTimeout(next, 120);
+  })();
 }
+const SRC_EL = { month: 'monthB', week: 'weekB', medal: 'medalB', album: 'albumB', shards: 'shardsB', mail: 'mailB', cal: 'calB', memo: 'memoB', journey: 'journeyB', dungeon: 'dungeonB' };
+const visibleEl = id => { const e = id && $(id); if (!e) return null; const r = e.getBoundingClientRect(); return r.width && r.height ? e : null; };
+// [symbole, cible] pour chaque morceau d'un cadeau
+function flyParts(g) {
+  if (Array.isArray(g)) return g.flatMap(flyParts);
+  if (g.coins) return [[`<span class="gi">${ICON.coin}+${g.coins.toLocaleString(NUM)}</span>`, inHome() ? 'hCoins' : 'rCoins']];
+  if (g.tool || g.booster) return [[giftIcons(g), 'playB']];
+  if (g.pack) return [[giftIcons(g), 'albumB']];
+  return [];
+}
+function flyNote(n) {
+  const parts = n.gift ? flyParts(n.gift) : n.pack ? [[giftIcons({ pack: n.pack }), 'albumB']] : n.feathers ? [[`<span class="gi">${ICON.feather}+${n.feathers}</span>`, 'weekB']] : [];
+  if (!parts.length) { toast(n.txt); return sleep(1800); }
+  const from = n.fromEl || visibleEl(SRC_EL[n.src]);
+  if (from) from.classList.add('bump');
+  Snd.play(n.gift ? 'win' : 'note');
+  return Promise.all(parts.map(([html, to], k) => fly(html, from, visibleEl(to), k))).then(() => { from?.classList.remove('bump'); updateRes(true); buildHome(); });
+}
+// Un symbole qui naît sur « from » (ou au milieu de l'écran), grossit, puis file vers « to » qui sursaute
+function fly(html, from, to, k = 0) {
+  return new Promise(done => {
+    const el = document.createElement('div'); el.className = 'fly'; el.innerHTML = html; document.body.appendChild(el);
+    const c = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const [x0, y0] = from ? c(from) : [innerWidth / 2, innerHeight * .42];
+    const [x1, y1] = to ? c(to) : [innerWidth / 2, -40];
+    const w = el.offsetWidth, h = el.offsetHeight, dx = (k % 2 ? 1 : -1) * Math.min(26 * (k + 1), 70);
+    el.style.left = (x0 - w / 2) + 'px'; el.style.top = (y0 - h / 2) + 'px';
+    el.animate([
+      { transform: 'translate(0,0) scale(.3)', opacity: 0 },
+      { transform: `translate(${dx}px,-46px) scale(1.25)`, opacity: 1, offset: .3 },
+      { transform: `translate(${dx}px,-46px) scale(1.15)`, opacity: 1, offset: .5 },
+      { transform: `translate(${x1 - x0}px,${y1 - y0}px) scale(.55)`, opacity: .9 }
+    ], { duration: 1300, delay: k * 180, easing: 'cubic-bezier(.45,0,.55,1)', fill: 'forwards' }).onfinish = () => {
+      el.remove(); if (to) { to.classList.remove('bump'); void to.offsetWidth; to.classList.add('bump'); setTimeout(() => to.classList.remove('bump'), 450); } done();
+    };
+  });
+}
+new MutationObserver(() => { if ($('dlg').hidden && notes.length) setTimeout(() => announce(), 250); }).observe($('dlg'), { attributes: true, attributeFilter: ['hidden'] });
 const quest = (ev, n = 1) => announce(track(save, ev, n, Date.now()));
 // Les cadeaux et les ressources s'affichent en symboles (demande du joueur) : 🪙 120, 🦉 ×3…
 // Le texte complet (giftLabel) reste en infobulle et pour les lecteurs d'écran.
@@ -3859,7 +3914,7 @@ function gainShards(res) {
   const n = [...res.clear].filter(i => !res.matchCells?.has(i) && !game.hole?.[i]).length;
   if (!n) return;
   quest('shards', n);
-  addShards(save, n).forEach((g, k) => setTimeout(() => { toast(fe(`Réserve d'éclats de lune pleine : +1 ${giftIcons(g)} !`, `Moon shard jar full: +1 ${giftIcons(g)}!`)); Snd.play('win'); }, 600 + k * 1800));
+  addShards(save, n).forEach(g => announce([{ txt: '', gift: g, src: 'shards' }]));
 }
 function showRes(res, slow = 1) {
   gainShards(res);
@@ -4387,8 +4442,7 @@ function calendar() {
     c.textContent = opened ? '✓' : d;
     if (d === cs.today && !opened) c.onclick = () => {
       const g = openCalendar(save, Date.now()); if (!g) return; quest('cal');
-      store(); updateRes(true); buildHome(); Snd.play('win'); calendar();
-      toast(fe(`Cadeau du ${d} : ${giftIcons(g)} !`, `Gift for day ${d}: ${giftIcons(g)}!`));
+      store(); flyNote({ gift: g, fromEl: c }); calendar();
     };
     grid.appendChild(c);
   }
@@ -4433,7 +4487,7 @@ function memory() {
       setTimeout(() => {
         lock = false;
         if (r.match) { btns[a].face(true); btns[k].face(true); Snd.play('light'); } else { btns[a].face(false); btns[k].face(false); }
-        if (r.gift) { updateRes(true); announce([{ txt: fe(`Étape ${r.stage} réussie`, `Stage ${r.stage} cleared`), gift: r.gift }]); setTimeout(memory, 900); }
+        if (r.gift) { updateRes(true); announce([{ txt: fe(`Étape ${r.stage} réussie`, `Stage ${r.stage} cleared`), gift: r.gift, src: 'memo' }]); setTimeout(memory, 900); }
         if (r.match) quest('pairs'); if (r.gift) quest('memo');
         buildHome();
       }, r.match ? 350 : 900);
