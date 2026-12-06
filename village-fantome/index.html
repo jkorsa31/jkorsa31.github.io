@@ -276,6 +276,10 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
 .dlg{padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 .toast{bottom:calc(22px + env(safe-area-inset-bottom))}
 .dlg:not([hidden]) ~ .toast{top:calc(22px + env(safe-area-inset-top))}
+/* L'accueil remplit tout l'écran : le ciel du décor s'étire, le bouton « Niveau » reste en bas, à portée de pouce */
+body.mode-home{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;box-sizing:border-box}
+body.mode-home header.scene{flex:1 0 auto;display:flex;flex-direction:column;justify-content:flex-end}
+body.mode-home .homebar{padding-bottom:22px}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -353,7 +357,7 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.14.2 · 2026-12-06";
+const __BUILD__ = "0.14.3 · 2026-12-06";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
