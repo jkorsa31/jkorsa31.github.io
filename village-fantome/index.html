@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -280,6 +280,14 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
 body.mode-home{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;box-sizing:border-box}
 body.mode-home header.scene{flex:1 0 auto;display:flex;flex-direction:column;justify-content:flex-end}
 body.mode-home .homebar{padding-bottom:22px}
+/* La marmite : à 5 et 10 victoires d'affilée son texte s'allonge (surtout en anglais) ; il passe à la ligne
+   au lieu d'élargir la page (sur iPhone, toute la page débordait alors sur les côtés) */
+body.mode-home .homebar{box-sizing:border-box;width:100%;max-width:100%;overflow:hidden}
+.pot{flex-wrap:wrap;justify-content:center;row-gap:2px;max-width:100%;text-align:center}
+.playbig{max-width:100%;box-sizing:border-box}
+/* iPhone : un double appui ou un pincement zoomait toute la page (elle débordait alors sur les côtés) */
+html,body{touch-action:manipulation}
+@media(max-width:340px){body.mode-home .hres{gap:3px}body.mode-home .hres .r{padding-left:6px;padding-right:6px;font-size:13px}}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -357,7 +365,7 @@ body.mode-home .homebar{padding-bottom:22px}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.15.0 · 2026-12-06";
+const __BUILD__ = "0.15.1 · 2026-12-06";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -4295,6 +4303,7 @@ function goHome() {
   setMode('home'); cur = campaignCur = nextLevel();
   announce(visit(save, Date.now())); store();
   updateVillage(); updateRes(); buildHome(); window.scrollTo(0, 0);
+  resetZoom();
 }
 function buildHome() {
   const n = nextLevel(), L = LEVELS[n];
@@ -4985,6 +4994,16 @@ if ((location.protocol === 'https:' && /(^|\.)(jobeko\.fr|github\.io)$/.test(loc
   }
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+// iPhone : si la page a quand même été zoomée (double appui rapide sur un bouton en sortant d'un niveau),
+// on la remet à l'échelle 1 en réécrivant la balise viewport (seule façon de forcer Safari)
+function resetZoom() {
+  const vv = window.visualViewport; if (vv && Math.abs(vv.scale - 1) < 0.01) return;
+  const m = document.querySelector('meta[name=viewport]'); if (!m) return;
+  const c = m.content; m.content = c + ', minimum-scale=1'; setTimeout(() => { m.content = c; }, 300);
+}
+window.visualViewport?.addEventListener('resize', () => { if (inHome() && window.visualViewport.scale > 1.01) setTimeout(resetZoom, 800); });
+// iPhone : pas de zoom de la page par pincement (le double appui est déjà neutralisé par touch-action: manipulation)
+['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 // iPhone : après avoir tapé dans un champ, le clavier peut laisser la page décalée (les boutons ne répondent
 // plus là où on les voit) ; on la remet en place quand le clavier se ferme
 document.addEventListener('focusout', e => { if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) setTimeout(() => { if (!document.activeElement || !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) window.scrollTo(0, 0); }, 60); });
