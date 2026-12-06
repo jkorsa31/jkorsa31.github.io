@@ -268,7 +268,7 @@ body.locked > *:not(.dlg):not(.toast){visibility:hidden}
 .who-u.new{border-style:dashed}
 .invite .code{text-transform:uppercase;letter-spacing:2px}
 /* iPhone : un champ en dessous de 16 px fait zoomer Safari quand on tape dedans (la page restait ensuite un peu plus large que l'écran) */
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:hidden}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}   /* pas d'overflow sur html : sur iPhone, ça décale la zone qui reçoit les appuis */
 input,select,textarea{font-size:16px!important}
 /* iPhone, appli sur l'écran d'accueil : la page passe sous la barre d'état et l'encoche (viewport-fit=cover) ;
    on la décale des marges de sécurité pour que rien ne soit caché en haut ni en bas */
@@ -357,7 +357,7 @@ body.mode-home .homebar{padding-bottom:22px}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.14.3 · 2026-12-06";
+const __BUILD__ = "0.15.0 · 2026-12-06";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -4977,6 +4977,17 @@ function editUser(id) {
 $('userB').innerHTML = `<span>${AVATARS[ME.avatar]}</span>`; $('userB').title = ME.name;
 $('userB').setAttribute('aria-label', fe(`Joueur : ${ME.name}`, `Player: ${ME.name}`));
 $('userB').onclick = () => whoPlays(false);
+// ---------- Appli sur le téléphone (seulement sur les adresses web : ghost.jobeko.fr, github.io) ----------
+// Icône, manifeste et copie hors ligne (web/sw.js, publiés à côté du jeu par tools/deploy.sh)
+if ((location.protocol === 'https:' && /(^|\.)(jobeko\.fr|github\.io)$/.test(location.hostname)) || location.hostname === 'localhost') {
+  for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'apple-touch-icon.png'], ['icon', 'icon-192.png']]) {
+    const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l);
+  }
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+// iPhone : après avoir tapé dans un champ, le clavier peut laisser la page décalée (les boutons ne répondent
+// plus là où on les voit) ; on la remet en place quand le clavier se ferme
+document.addEventListener('focusout', e => { if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) setTimeout(() => { if (!document.activeElement || !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) window.scrollTo(0, 0); }, 60); });
 let unlocked = false;
 document.addEventListener('pointerdown', () => { if (!unlocked) { unlocked = true; Snd.unlock(); } }, { capture: true });
 
