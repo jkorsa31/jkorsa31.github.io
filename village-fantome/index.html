@@ -311,6 +311,20 @@ body.mode-home .hres .bump{animation:bump .45s ease}
 /* à l'accueil, les messages s'affichent dans le ciel, plus sur le bouton « Niveau » */
 body.mode-home .toast{bottom:auto;top:44%}
 .gfly{position:fixed;z-index:40;pointer-events:none;will-change:transform;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+/* type de grille : bandeau au-dessus du plateau */
+.modebar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 6px}
+.modebar.in{justify-content:center;margin:0 0 10px}
+.mchip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 5px;border-radius:999px;color:#fff;font-size:14px;line-height:1.1;border:2px solid rgba(255,255,255,.55);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.mchip svg{width:26px;height:26px;flex:none}
+.mchip b{font-weight:700}
+.mchip small{font-size:11.5px;opacity:.9}
+.m-classic{background:linear-gradient(#4a63d8,#2f3fa6)}
+.m-up{background:linear-gradient(#e052c0,#8a2aa0)}
+.m-path{background:linear-gradient(#22b3a6,#12766e)}
+.m-shape{background:linear-gradient(#8a66ee,#4a2ea6)}
+.m-time{background:linear-gradient(#f39a2e,#b8600c)}
+.board.g-up{background:linear-gradient(#6a2a80,#3a1650);box-shadow:0 0 0 3px #ff8fd6,0 18px 40px rgba(0,0,0,.5),0 0 40px rgba(224,82,192,.5)}
+.board.g-path{background:linear-gradient(#17605a,#0c3d3a);box-shadow:0 0 0 3px #6ff0dc,0 18px 40px rgba(0,0,0,.5),0 0 40px rgba(34,179,166,.5)}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -371,6 +385,7 @@ body.mode-home .toast{bottom:auto;top:44%}
   </div>
 </section>
 
+<div class="modebar" id="modeBar"></div>
 <div class="board" id="board">
   <canvas id="cv" aria-label="Plateau de jeu : fais glisser une pièce vers sa voisine"></canvas>
 </div>
@@ -388,7 +403,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.20.1 · 2026-12-07";
+const __BUILD__ = "0.21.0 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -3689,13 +3704,25 @@ function buildBg() {
   const hole = i => game?.hole ? game.hole[i] : false;
   // liseré doré qui suit le contour du plateau (trous compris), puis cases en léger relief
   const each = fn => { for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (!hole(idx(r, c))) fn(r, c); };
-  g.fillStyle = '#f0b545'; each((r, c) => { rr(g, c * S - 3.5, r * S - 3.5, S + 7, S + 7, S * .2); g.fill(); });
+  const up = game?.gravity === 'up', pathM = game?.mode === 'path';
+  g.fillStyle = up ? '#ff8fd6' : pathM ? '#6ff0dc' : '#f0b545'; each((r, c) => { rr(g, c * S - 3.5, r * S - 3.5, S + 7, S + 7, S * .2); g.fill(); });
   g.fillStyle = '#1a1f55'; each((r, c) => { rr(g, c * S - 1, r * S - 1, S + 2, S + 2, S * .14); g.fill(); });
   each((r, c) => {
     const x = c * S + 1.5, y = r * S + 1.5, w = S - 3, gr = g.createLinearGradient(0, y, 0, y + w);
-    if ((r + c) % 2) { gr.addColorStop(0, '#39439b'); gr.addColorStop(1, '#2c3582'); } else { gr.addColorStop(0, '#434eab'); gr.addColorStop(1, '#343e90'); }
+    const T = up ? ['#5e2468', '#44174e', '#6c2b76', '#4f1c5a'] : pathM ? ['#134f5e', '#0d3b48', '#17596a', '#104552'] : ['#39439b', '#2c3582', '#434eab', '#343e90'], o = (r + c) % 2 ? 0 : 2;
+    gr.addColorStop(0, T[o]); gr.addColorStop(1, T[o + 1]);
     g.fillStyle = gr; rr(g, x, y, w, w, S * .13); g.fill();
     g.strokeStyle = 'rgba(255,255,255,.1)'; g.lineWidth = 1; rr(g, x + .5, y + .5, w - 1, w - 1, S * .13); g.stroke();
+    const cx = x + w / 2, cy = y + w / 2;
+    if (up) {   // chevrons qui montent
+      g.strokeStyle = 'rgba(255,190,240,.3)'; g.lineWidth = S * .05; g.lineCap = g.lineJoin = 'round';
+      for (const dy of [-.08, .12]) { g.beginPath(); g.moveTo(cx - S * .16, cy + S * (dy + .1)); g.lineTo(cx, cy + S * (dy - .06)); g.lineTo(cx + S * .16, cy + S * (dy + .1)); g.stroke(); }
+    } else if (pathM) {   // points reliés
+      g.strokeStyle = 'rgba(190,255,240,.2)'; g.lineWidth = S * .035; g.beginPath();
+      if (c < W - 1 && !hole(idx(r, c + 1))) { g.moveTo(cx, cy); g.lineTo(cx + S, cy); }
+      if (r < H - 1 && !hole(idx(r + 1, c))) { g.moveTo(cx, cy); g.lineTo(cx, cy + S); }
+      g.stroke(); g.fillStyle = 'rgba(200,255,244,.35)'; g.beginPath(); g.arc(cx, cy, S * .07, 0, 7); g.fill();
+    }
   });
   // murs décoratifs : vitraux du beffroi (cases non jouables)
   for (let i = 0; i < N; i++) if (game?.wall?.[i]) {
@@ -4809,7 +4836,8 @@ function start(l, override = null) {
   TOP = L.raid ? 1.9 + 1.0 * (arenaRows - 1) : L.journey ? 1.5 : 0; BOT = L.journey ? 1.4 : 0; cv.style.aspectRatio = `8 / ${8 + TOP + BOT}`; resize();
   if (L.journey) journeyReset();
   $('movesK').textContent = timed ? fe('Temps', 'Time') : fe('Coups', 'Moves');
-  $('lvNum').textContent = L.journey ? fe('Passage du fantôme', "Ghost's Passage") : `${fe('Niveau', 'Level')} ${l + 1}${L.hard ? fe(' · Difficile', ' · Hard') : L.raid ? fe(' · Veillée', ' · Vigil') : ''}${L.gravity === 'up' ? fe(' · gravité inversée', ' · reversed gravity') : ''}`; $('lvNum').classList.toggle('hard', !!L.hard); $('lvName').textContent = L.name;
+  $('lvNum').textContent = L.journey ? fe('Passage du fantôme', "Ghost's Passage") : `${fe('Niveau', 'Level')} ${l + 1}${L.hard ? fe(' · Difficile', ' · Hard') : L.raid ? fe(' · Veillée', ' · Vigil') : ''}`; $('lvNum').classList.toggle('hard', !!L.hard); $('lvName').textContent = L.name;
+  showMode(L);
   toolSel = null; buildGoals(); updateHUD(); updateVillage(); updateRes(); buildTools();
   cv.setAttribute('aria-label', L.mode === 'path' ? fe('Plateau : trace un chemin entre des objets identiques', 'Board: draw a path between matching objects') : fe('Plateau : fais glisser une pièce vers sa voisine', 'Board: slide a piece toward its neighbor'));
   busy = true; over = true; started = false; // rien ne bouge avant « Jouer »
@@ -4883,6 +4911,31 @@ function boosterIcon(id) {
   withSize(44, 2, () => g.drawImage(sprite(id === 'fly' ? 1 : id === 'line' ? 0 : 3, id === 'line' ? 'row' : id), 0, 0));
   return c;
 }
+// ---------- Type de grille : bien visible (demande du joueur) ----------
+// Un bandeau coloré au-dessus du plateau (icône, nom, rappel du geste), et le plateau lui-même change de couleur :
+// classique = bleu et or ; gravité inversée = violet et rose, avec des chevrons qui montent ; Chemin de lumière =
+// vert d'eau, avec des points reliés.
+const MODE_SVG = {
+  classic: '<svg viewBox="0 0 32 32"><rect x="3" y="9" width="11" height="14" rx="3" fill="#ffd36b"/><rect x="18" y="9" width="11" height="14" rx="3" fill="#9cc6ff"/><path d="M11 5h10m0 0l-3-3m3 3l-3 3M21 27H11m0 0l3-3m-3 3l3 3" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  up: '<svg viewBox="0 0 32 32"><path d="M16 3l9 10h-5.5v6h-7v-6H7z" fill="#fff" stroke="#5a1250" stroke-width="1.5" stroke-linejoin="round"/><rect x="12.5" y="21" width="7" height="3.5" rx="1.5" fill="#fff" opacity=".8"/><rect x="12.5" y="26" width="7" height="3" rx="1.5" fill="#fff" opacity=".5"/></svg>',
+  path: '<svg viewBox="0 0 32 32"><path d="M6 24L13 9l8 13 6-12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><g fill="#ffd36b" stroke="#0b3d38" stroke-width="1.5"><circle cx="6" cy="24" r="4"/><circle cx="13" cy="9" r="4"/><circle cx="21" cy="22" r="4"/><circle cx="27" cy="10" r="4"/></g></svg>',
+  shape: '<svg viewBox="0 0 32 32"><path d="M16 3l12 22H4z" fill="#c9b6ff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M16 3v22" stroke="#fff" stroke-width="1.5"/></svg>',
+  time: '<svg viewBox="0 0 32 32"><circle cx="16" cy="18" r="11" fill="#fff"/><path d="M16 11v7l5 3" stroke="#a3540a" stroke-width="2.6" fill="none" stroke-linecap="round"/><rect x="13" y="2" width="6" height="4" rx="1.5" fill="#fff"/></svg>'
+};
+function levelModes(L) {
+  const m = [];
+  if (L.tetra) m.push(['shape', fe('Forme en 3D', '3D shape'), fe('fais tourner, échange 2 voisins', 'spin it, swap 2 neighbors')]);
+  else if (L.mode === 'path') m.push(['path', fe('Chemin de lumière', 'Path of Light'), fe('relie les objets identiques', 'link matching objects')]);
+  else m.push(['classic', fe('Classique', 'Classic'), fe('échange 2 objets voisins', 'swap 2 neighbors')]);
+  if (L.gravity === 'up' && !L.tetra) m.push(['up', fe('Gravité inversée', 'Reversed gravity'), fe('les objets montent', 'objects rise')]);
+  if (L.time) m.push(['time', fe('Chrono', 'Timed'), '']);
+  return m;
+}
+const modeChips = L => levelModes(L).map(([k, name, hint]) => `<span class="mchip m-${k}">${MODE_SVG[k]}<b>${name}</b>${hint ? `<small>${hint}</small>` : ''}</span>`).join('');
+function showMode(L) {
+  $('modeBar').innerHTML = L.journey ? '' : modeChips(L);
+  const b = $('board'); b.classList.toggle('g-up', L.gravity === 'up' && !L.tetra); b.classList.toggle('g-path', L.mode === 'path');
+}
 function preLevel(l) {
   const L = curL;
   syncLives(save, Date.now()); updateRes();
@@ -4921,7 +4974,7 @@ function preLevel(l) {
   const intro = L.intro && !save.seen[L.id] ? L.intro : null;
   const grav = L.gravity === 'up' && !L.tetra ? fe('Attention, ici la gravité est inversée : les objets montent et arrivent par le bas ! ', 'Careful, gravity is reversed here: objects rise and come in from the bottom! ') : '';
   const txt = (intro ? intro[1] + ' ' : '') + grav + fe(`Objectif : ${goals}, en ${timed ? L.time + ' secondes' : L.moves + ' coups'}. Choisis tes bonus de départ :`, `Goal: ${goals}, in ${timed ? L.time + ' seconds' : L.moves + ' moves'}. Pick your starting boosters:`);
-  dialog(intro ? intro[0] : `${fe('Niveau', 'Level')} ${l + 1} · ${L.name}`, txt, '', [[fe('Jouer', 'Play'), () => {
+  dialog(intro ? intro[0] : `${fe('Niveau', 'Level')} ${l + 1} · ${L.name}`, `<span class="modebar in">${modeChips(L)}</span>` + txt, '', [[fe('Jouer', 'Play'), () => {
     if (intro) { save.seen[L.id] = true; }
     const use = [...gifts, ...chosen];
     chosen.forEach(id => { save.boosters[id]--; });
