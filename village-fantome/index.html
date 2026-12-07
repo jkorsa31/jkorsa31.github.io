@@ -403,7 +403,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.21.2 · 2026-12-07";
+const __BUILD__ = "0.21.3 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -3962,7 +3962,7 @@ function frame(t) {
   // effets
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   fx = fx.filter(e => {
-    const k = (t - e.t0) / (e.dur || DUR[e.type]); if (k >= 1) return false; if (k < 0) return true; const a = 1 - k;
+    let k = (t - e.t0) / (e.dur || DUR[e.type]); if (k >= 1) return false; if (k < 0) return true; const a = 1 - k;
     if (e.type === 'ring') {
       const [x, y] = center(e.i), R = S * (.25 + .5 * (1 - (1 - k) ** 2));
       ctx.strokeStyle = e.col; ctx.globalAlpha = a; ctx.lineWidth = S * .09 * a + 1; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.stroke();
@@ -3994,6 +3994,13 @@ function frame(t) {
     } else if (e.type === 'fly') {
       // la luciole elle-même vole vers sa cible, ailes battantes, avec une traînée d'étincelles
       const [x0, y0] = e.from < 0 ? [S * 4, -S * .4] : center(e.from), [x1, y1] = center(e.to), mx = (x0 + x1) / 2 + (y1 - y0) * .25, my = Math.min(y0, y1) - S * 1.6;
+      if (e.wait && k < e.wait) {   // sur place : elle bat des ailes pendant que ses voisines éclatent, puis décolle
+        const h = k / e.wait, hy = y0 - S * .12 * h * h, sz = S * (1 + .15 * h);
+        const g2 = ctx.createRadialGradient(x0, hy, 0, x0, hy, S * .6); g2.addColorStop(0, `rgba(246,255,138,${.4 + .4 * h})`); g2.addColorStop(1, 'rgba(246,255,138,0)'); ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(x0, hy, S * .6, 0, 7); ctx.fill();
+        ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.translate(x0, hy); ctx.scale(1 + .14 * Math.sin(t / 28), 1); ctx.drawImage(sprite(1, 'fly', true), -sz / 2, -sz / 2, sz, sz); ctx.restore();
+        return true;
+      }
+      if (e.wait) k = (k - e.wait) / (1 - e.wait);
       const q = Math.min(1, k * 1.35), u = q * q * (3 - 2 * q), bz = v => [(1 - v) ** 2 * x0 + 2 * (1 - v) * v * mx + v * v * x1, (1 - v) ** 2 * y0 + 2 * (1 - v) * v * my + v * v * y1];
       const [bx, by] = bz(u), [nx, ny] = bz(Math.min(1, u + .02));
       for (let j = 1; j < 7; j++) { const [tx, ty] = bz(Math.max(0, u - j * .035)); ctx.fillStyle = `rgba(246,255,138,${(1 - j / 7) * (q < 1 ? .9 : a)})`; ctx.beginPath(); ctx.arc(tx, ty, S * (.12 - j * .013), 0, 7); ctx.fill(); }
@@ -4193,10 +4200,25 @@ function gainShards(res) {
 }
 function showRes(res, slow = 1) {
   gainShards(res);
-  const now = performance.now(), CH = ANIM.chainMs * slow, dl = i => (res.depth?.get(i) ?? 0) * CH;
+  const now = performance.now(), CH = ANIM.chainMs * slow;
+  // Luciole : sa cible ne disparaît qu'à son arrivée (demande du joueur), et ce que l'impact déclenche attend aussi
+  // ordre : la Luciole détruit d'abord ses voisines, puis s'envole, et sa cible n'éclate qu'à son arrivée
+  // (la Luciole reste sur sa case pendant que ses voisines éclatent, puis décolle)
+  const FLY_TRAVEL = DUR.fly / 1.35 * slow, FLY_WAIT = 340 * slow, flyArr = new Map(), flyRing = new Map(), flyHome = new Set();
+  let flyDepth = Infinity;
+  res.effects.forEach(e => {
+    if (e.type !== 'fly') return;
+    const base = Math.max(0, (e.depth || 1) - 1) * CH + (e.stagger || 0) * slow, arrive = base + FLY_WAIT + FLY_TRAVEL;
+    flyArr.set(e.to, Math.max(flyArr.get(e.to) || 0, arrive)); flyDepth = Math.min(flyDepth, e.depth || 1);
+    if (e.from >= 0 && !e.stagger) { flyHome.add(e.from); Game.ring(e.from).forEach(j => { if (j !== e.to) flyRing.set(j, base + 60 * slow); }); }
+  });
+  const extra = flyArr.size ? Math.max(0, Math.max(...flyArr.values()) - flyDepth * CH) : 0;
+  res.flyExtra = extra;
+  const dl = i => { const d = res.depth?.get(i) ?? 0; return flyArr.has(i) ? flyArr.get(i) : flyRing.has(i) ? flyRing.get(i) : d * CH + (d > flyDepth ? extra : 0); };
   const flown = {};
   for (const { i, p, d: dd } of res.removed) {
-    const d = disp.get(p.id), [r, c] = rc(i), delay = (dd || 0) * CH;
+    const d = disp.get(p.id), [r, c] = rc(i), delay = flyArr.has(i) ? flyArr.get(i) : flyRing.has(i) ? flyRing.get(i) : (dd || 0) * CH + ((dd || 0) > flyDepth ? extra : 0);
+    if (p.special === 'fly' && flyHome.has(i)) { disp.delete(p.id); continue; }   // c'est l'effet qui dessine la Luciole, sur place puis en vol
     // les objets demandés par un objectif s'envolent vers lui (quelques-uns par coup, pour rester lisible)
     const ge = p.color >= 0 && !p.special && goalEls.find(x => x.g.type === 'color' && x.g.color === p.color);
     if (ge && (flown[p.color] = (flown[p.color] || 0) + 1) <= 5) later(delay + 90, () => flyToGoal(i, p.color, ge.el));
@@ -4214,8 +4236,9 @@ function showRes(res, slow = 1) {
   // un effet de cran n démarre quand sa spéciale disparaît (cran n-1), avec son propre son
   const SND = { bomb: 'blast', row: 'line', col: 'line', fly: 'fly', moon: 'moon', nova: 'moon' };
   res.effects.forEach(e => {
-    const start = Math.max(0, (e.depth || 1) - 1) * CH + (e.stagger || 0) * slow;
-    fx.push({ ...e, t0: now + start, dur: DUR[e.type] * slow });
+    const start = Math.max(0, (e.depth || 1) - 1) * CH + (e.stagger || 0) * slow + ((e.depth || 1) > flyDepth ? extra : 0);
+    const wait = e.type === 'fly' ? FLY_WAIT : 0;
+    fx.push({ ...e, t0: now + start, dur: DUR[e.type] * slow + wait, wait: wait / (DUR[e.type] * slow + wait) });
     if (start) later(start, () => Snd.play(SND[e.type]));
     if (e.type === 'bomb' || e.type === 'nova') later(start + 60, () => shakeIt(e.type === 'nova' ? .14 : .05 + .02 * (e.rad || 2), e.type === 'nova' ? 600 : 380));
   });
@@ -4348,7 +4371,7 @@ async function cascade() {
     if (merged) merged.ox = merged.oy = undefined;
     const longest = Math.max(0, ...res.effects.map(e => (DUR[e.type] || 0) + (e.stagger || 0))) * slow;
     const chainEnd = Math.max(0, ...[...(res.depth?.values() || [])]) * ANIM.chainMs * slow;
-    await sleep(chainEnd + Math.max(ANIM.pauseMin, longest * ANIM.pauseFx));
+    await sleep(chainEnd + (res.flyExtra || 0) + Math.max(ANIM.pauseMin, longest * ANIM.pauseFx));
     const mv = game.fall();
     mv.forEach(m => { if (m.spawn) disp.set(m.id, { x: m.from[1], y: m.from[0], vy: 0, s: 1, bounce: 0 }); });
     await waitSettle();
