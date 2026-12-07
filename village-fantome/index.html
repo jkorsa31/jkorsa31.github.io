@@ -403,7 +403,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.21.0 · 2026-12-07";
+const __BUILD__ = "0.21.1 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -1349,17 +1349,18 @@ const Engine = (() => {
         //  ombre (shade), tour (tower), nuée (swarm), tenace (regen) : toute case effacée sous elle ;
         //  bouclier (shield) : seulement les cases effacées par une pièce spéciale ;
         //  colorée (color) : seulement les objets de sa couleur ; perchée (top) : seulement la ligne du haut.
-        const foes = this.raid.waves[this.raid.wave], hits = new Map(), blocked = [];
+        const foes = this.raid.waves[this.raid.wave], hits = new Map(), blocked = [], refused = [];
         const colorOf = new Map(res.removed.map(({ i, p }) => [i, p.color]));
         for (const i of res.clear) {
           if (this.hole[i]) continue;
           const f = this.foeAt(i % W);
           if (f?.type === 'hedge') { blocked.push(i); continue; }
-          if (!f || !this.foeHitBy(f, i, res.matchCells, colorOf.get(i))) continue;
+          if (!f) continue;
+          if (!this.foeHitBy(f, i, res.matchCells, colorOf.get(i))) { refused.push({ foe: foes.indexOf(f), i }); continue; }
           if (!hits.has(f)) hits.set(f, []);
           hits.get(f).push(i);
         }
-        res.raid = { wave: this.raid.wave, hits: [], killed: [], opened: [], blocked, newWave: null };
+        res.raid = { wave: this.raid.wave, hits: [], killed: [], opened: [], blocked, refused, newWave: null };
         for (const [f, cells] of hits) {
           const dmg = Math.min(f.hp, cells.length);
           f.hp -= dmg; f.hit = true; this.score += 5 * dmg;
@@ -3391,6 +3392,41 @@ function drawFoe(g, cx, cy, f, wpx, t, flash, hpx = S * 1.48) {
   if (f.type === 'shield') toy(g, p => { p.moveTo(0, ay * .05); p.lineTo(.5, ay * .05 + .14); p.lineTo(.44, ay * .05 + .62); p.lineTo(0, ay * .05 + .9); p.lineTo(-.44, ay * .05 + .62); p.lineTo(-.5, ay * .05 + .14); p.closePath(); }, { light: '#e6f0ff', hue: '#7f9be0', dark: '#3d55a0', line: '#101c4a' }, { lw: .1, y0: ay * .05, y1: ay * .05 + .9, inside: p => { p.fillStyle = GOLD.hue; p.beginPath(); star4(p, 0, ay * .05 + .45, .22); p.fill(); } });
   g.restore();
 }
+// Petit symbole à gauche de la barre de vie : ce qu'il faut pour toucher cette ombre
+function ruleBadge(f, x, y) {
+  const r = S * .19;
+  if (!['shield', 'color', 'top', 'regen'].includes(f.type)) return;
+  ctx.save(); ctx.translate(x, y); ctx.fillStyle = '#141a45'; ctx.strokeStyle = '#fff'; ctx.lineWidth = S * .03; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  if (f.type === 'shield') { ctx.fillStyle = '#8fb4ff'; ctx.beginPath(); ctx.moveTo(0, -r * .6); ctx.lineTo(r * .5, -r * .38); ctx.lineTo(r * .42, r * .25); ctx.lineTo(0, r * .62); ctx.lineTo(-r * .42, r * .25); ctx.lineTo(-r * .5, -r * .38); ctx.closePath(); ctx.fill(); }
+  else if (f.type === 'color') { const q = r * 1.5; ctx.drawImage(sprite(f.color, null, true), -q / 2, -q / 2, q, q); }
+  else if (f.type === 'top') { ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = S * .04; ctx.beginPath(); ctx.moveTo(-r * .55, -r * .5); ctx.lineTo(r * .55, -r * .5); ctx.moveTo(0, r * .55); ctx.lineTo(0, -r * .25); ctx.moveTo(-r * .3, 0); ctx.lineTo(0, -r * .28); ctx.lineTo(r * .3, 0); ctx.stroke(); }
+  else if (f.type === 'regen') { ctx.fillStyle = '#7ee08a'; ctx.beginPath(); ctx.moveTo(0, r * .55); ctx.bezierCurveTo(-r * .9, -r * .05, -r * .4, -r * .75, 0, -r * .25); ctx.bezierCurveTo(r * .4, -r * .75, r * .9, -r * .05, 0, r * .55); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(-r * .06, -r * .3, r * .12, r * .5); ctx.fillRect(-r * .25, -r * .1, r * .5, r * .12); }
+  ctx.restore();
+}
+// Règle d'une ombre, en une ligne (affichée quand on la touche)
+function foeRule(f) {
+  return {
+    shield: fe('Bouclier : seules les pièces spéciales et les outils la touchent.', 'Shield: only special pieces and tools hurt it.'),
+    color: fe(`Ombre colorée : seuls les alignements de ${COLORS[f.color]?.label || 'sa couleur'} comptent (et les pièces spéciales).`, `Colored shadow: only matches of ${COLORS[f.color]?.label || 'its color'} count (and special pieces).`),
+    top: fe('Ombre perchée : seuls les alignements sur la ligne du haut comptent (et les pièces spéciales).', 'Perched shadow: only matches on the top row count (and special pieces).'),
+    regen: fe("Ombre tenace : regagne 2 points à chaque tour où tu ne la touches pas.", "Stubborn shadow: regains 2 points every turn you don't hit it."),
+    hedge: fe('Haie de ronces : elle arrête tous les coups ; bats son petit gardien casqué pour la faire tomber.', 'Bramble hedge: blocks every hit; beat its little helmeted guard to bring it down.'),
+    guard: fe('Gardien : bats-le et sa haie tombe.', 'Guard: beat him and his hedge falls.'),
+    giant: fe('Géant : beaucoup de points de vie ; vise ses colonnes avec des pièces spéciales.', 'Giant: lots of hit points; aim special pieces at his columns.'),
+    tower: fe('Tour : toute case effacée dans ses colonnes la touche.', 'Tower: every square cleared in its columns hits it.')
+  }[f.type] || fe('Ombre : toute case effacée dans ses colonnes la touche.', 'Shadow: every square cleared in its columns hits it.');
+}
+let foeFocus = null;   // ombre touchée du doigt (ou qui vient de bloquer un coup) : ses colonnes s'éclairent
+function drawRaidColumns(t) {
+  if (!foeFocus || !game.raid || game.raid.wave >= game.raid.waves.length) return;
+  const k = (t - foeFocus.t0) / (foeFocus.quiet ? 900 : 2600); if (k >= 1) { foeFocus = null; return; } if (k < 0) return;
+  const f = game.raid.waves[game.raid.wave][foeFocus.foe]; if (!f || f.hp <= 0) return;
+  const a = (k < .1 ? k / .1 : k > .75 ? (1 - k) / .25 : 1) * (foeFocus.quiet ? .5 : .8);
+  const gr = ctx.createLinearGradient(0, 0, 0, S * 8); gr.addColorStop(0, `rgba(255,214,110,${.42 * a})`); gr.addColorStop(1, `rgba(255,214,110,${.12 * a})`);
+  ctx.fillStyle = gr; ctx.fillRect(f.col * S, 0, f.w * S, S * 8);
+  ctx.strokeStyle = `rgba(255,236,170,${a})`; ctx.lineWidth = S * .05; ctx.strokeRect(f.col * S + 1, 1, f.w * S - 2, S * 8 - 2);
+}
 function drawRaid(t) {
   const R = game.raid, h = TOP * S, y0 = -h;
   const gr = ctx.createLinearGradient(0, y0, 0, 0); gr.addColorStop(0, '#0a0c24'); gr.addColorStop(1, '#2a2156');
@@ -3414,8 +3450,9 @@ function drawRaid(t) {
     drawFoe(ctx, cx, cy, f, f.w * S, t, hit && t - st.hit < 140, hpx);
     const bw = Math.min(f.w * S - S * .4, S * 2.6), bx = cx - bw / 2, by = Math.min(cy + hpx * .4, -S * .3);
     ctx.fillStyle = 'rgba(10,8,30,.85)'; rr(ctx, bx - 2, by - 2, bw + 4, S * .15 + 4, S * .1); ctx.fill();
-    ctx.fillStyle = f.type === 'shield' ? '#8fb4ff' : f.type === 'tower' ? '#c58bff' : f.type === 'color' ? COLORS[f.color]?.hue || '#ff7b8a' : f.type === 'regen' ? '#7ee08a' : f.type === 'top' ? '#ffd36b' : '#ff7b8a';
-    rr(ctx, bx, by, Math.max(0, bw * f.hp / f.max), S * .15, S * .07); ctx.fill();
+    const hg = ctx.createLinearGradient(0, by, 0, by + S * .15); hg.addColorStop(0, '#ff8a8a'); hg.addColorStop(1, '#d6304a');
+    ctx.fillStyle = hg; rr(ctx, bx, by, Math.max(0, bw * f.hp / f.max), S * .15, S * .07); ctx.fill();
+    ruleBadge(f, Math.max(S * .24, bx - S * .2), by + S * .075);
     if (f.type === 'giant') { ctx.font = `700 ${S * .22}px Fredoka, sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(f.hp, cx, by - S * .05); }
     ctx.globalAlpha = 1;
   }
@@ -3870,6 +3907,7 @@ function frame(t) {
       ctx.drawImage(blockSprite(b), c * S + hit, r * S, S, S);
     }
     drawIcebox(t); drawLock(t); drawSnakes(t);
+    if (game.raid) drawRaidColumns(t);
     // givre par-dessus les pièces
     for (let i = 0; i < N; i++) if (game.frost[i]) { const [r, c] = rc(i); drawFrostTile(ctx, c * S, r * S, S, game.frost[i]); }
     // brume par-dessus les pièces
@@ -4228,8 +4266,17 @@ function showRes(res, slow = 1) {
       const f = foes[foe], key = res.raid.wave + ':' + foe, fx0 = f.col + f.w / 2, fy = foeY(f) / S;
       cells.slice(0, 16).forEach((i, k) => { const [r, c] = rc(i); orbs.push({ x0: c + .5, y0: r + .5, x1: fx0, y1: fy, t0: now + k * 35, dur: ANIM.orbMs }); });
       foeFx[key] = foeFx[key] || {}; foeFx[key].hit = now + ANIM.orbMs;
-      texts.push({ txt: `−${dmg}`, x: fx0, y: fy - .1, size: .4, col: '#ffe9a8', t0: now + ANIM.orbMs });
+      texts.push({ txt: `−${dmg}`, x: fx0, y: fy - .1, size: dmg >= 5 ? .55 : .42, col: '#ffe9a8', t0: now + ANIM.orbMs });
     });
+    // alignements qui ne comptent pas pour cette ombre (bouclier, mauvaise couleur, pas sur la ligne du haut)
+    const refusedBy = new Map(); (res.raid.refused || []).forEach(({ foe, i }) => { if (!refusedBy.has(foe)) refusedBy.set(foe, []); refusedBy.get(foe).push(i); });
+    for (const [foe, cells] of refusedBy) {
+      if (res.raid.hits.some(h => h.foe === foe)) continue;
+      const f = foes[foe], fx0 = f.col + f.w / 2, fy = foeY(f) / S;
+      cells.slice(0, 4).forEach((i, k) => { const [r, c] = rc(i); orbs.push({ x0: c + .5, y0: r + .5, x1: c + .5, y1: Math.max(fy + .9, r - 1.2), t0: now + k * 35, dur: ANIM.orbMs * .6, col: '#8a90c0' }); });
+      texts.push({ txt: fe('bloqué', 'blocked'), x: fx0, y: fy + .1, size: .34, col: '#b9bfe8', t0: now + ANIM.orbMs * .6 });
+      foeFocus = { foe, t0: now + ANIM.orbMs * .6, quiet: true };
+    }
     // coups arrêtés par une haie : quelques feuilles volent
     const hedgeHit = new Set();
     res.raid.blocked.forEach(i => { const c = i % W; if (hedgeHit.has(c)) return; hedgeHit.add(c); const hf = foes.find(x => x.type === 'hedge' && c >= x.col && c < x.col + x.w); if (hf) { orbs.push({ x0: c + .5, y0: rc(i)[0] + .5, x1: c + .5, y1: foeY(hf) / S, t0: now, dur: ANIM.orbMs * .7 }); later(ANIM.orbMs * .7, () => burstAt(c + .5, foeY(hf) / S, '#c2477a', 5, { r: .05, v: .05 })); } });
@@ -5062,6 +5109,18 @@ function chantier() {
 window.__vf = { get game() { return game; }, attempt, attemptPath, start, tetraMove, applyTool, get busy() { return busy; }, get save() { return save; } };
 // ---------- Contrôles ----------
 let down = null;
+// Toucher une ombre : ses colonnes s'éclairent sur le plateau et sa règle s'affiche
+function raidTap(e) {
+  if (!game?.raid || !TOP || game.raid.wave >= game.raid.waves.length) return false;
+  const b = cv.getBoundingClientRect(), fx = (e.clientX - b.left) / b.width * 8, fy = (e.clientY - b.top) / b.height * (8 + TOP + BOT) - TOP;
+  if (fy >= 0) return false;
+  const foes = game.raid.waves[game.raid.wave], c = Math.floor(fx);
+  let k = -1, best = 1e9;
+  foes.forEach((f, j) => { if (f.hp <= 0 || c < f.col || c >= f.col + f.w) return; const d = Math.abs(foeY(f) / S - fy); if (d < best) { best = d; k = j; } });
+  if (k < 0) return true;
+  foeFocus = { foe: k, t0: performance.now() }; toast(foeRule(foes[k]));
+  return true;
+}
 const cellAt = e => { const b = cv.getBoundingClientRect(), c = Math.floor((e.clientX - b.left) / b.width * 8), r = Math.floor((e.clientY - b.top) / b.height * (8 + TOP + BOT) - TOP); return r >= 0 && r < 8 && c >= 0 && c < 8 ? idx(r, c) : null; };
 const adj = (a, b) => { const [ra, ca] = rc(a), [rb, cb] = rc(b); return Math.abs(ra - rb) + Math.abs(ca - cb) === 1; };
 const isPath = () => game && game.mode === 'path';
@@ -5077,7 +5136,7 @@ function pathMove(e) {
   if (n === 1 && game.grid[path[0]].special && adj(path[0], i) && p && (col < 0 || p.color !== col)) { pathSwap = i; return; }
   if (col >= 0 && !path.includes(i) && Game.adj8(path[n - 1], i) && p && p.color === col) { path.push(i); Snd.play('note', path.length); if (navigator.vibrate) try { navigator.vibrate(8); } catch (_) {} }
 }
-cv.addEventListener('pointerdown', e => { if (game?.isTetra) return tetraPointer('down', e); if (busy || over) return; const i = cellAt(e); if (i == null) return;
+cv.addEventListener('pointerdown', e => { if (game?.isTetra) return tetraPointer('down', e); if (raidTap(e)) return; if (busy || over) return; const i = cellAt(e); if (i == null) return;
   if (toolSel) { applyTool(toolSel, i); return; }
   if (isPath()) { path = [i]; tapStart = { i, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} idleAt = performance.now(); hint = null; return; }
   down = { i, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} idleAt = performance.now(); hint = null;
