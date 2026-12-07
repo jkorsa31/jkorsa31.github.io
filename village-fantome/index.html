@@ -111,6 +111,10 @@ button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--lamp);outl
 .gifts{font-size:14px;color:#ffc861;margin:10px 0 0}
 .deco-list{text-align:left;display:grid;gap:8px;max-height:46vh;overflow:auto}
 .deco-list h3{margin:8px 0 0;font-size:15px;color:var(--muted);font-weight:600}
+.deco-list h2.chap{margin:14px 0 2px;font-size:17px;color:#ffd66b;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.deco-list h2.chap:first-child{margin-top:4px}
+.deco-list h2.chap small{color:var(--muted);font-weight:600}
+.deco-list h2.chap .prize{font-size:12px}
 .deco{display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--panel);border-radius:12px;padding:8px 10px}
 .deco .btn{min-height:38px;font-size:15px;padding:0 14px}
 .deco .ok{color:#9be38a;font-weight:600}
@@ -325,6 +329,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 .m-time{background:linear-gradient(#f39a2e,#b8600c)}
 .board.g-up{background:linear-gradient(#6a2a80,#3a1650);box-shadow:0 0 0 3px #ff8fd6,0 18px 40px rgba(0,0,0,.5),0 0 40px rgba(224,82,192,.5)}
 .board.g-path{background:linear-gradient(#17605a,#0c3d3a);box-shadow:0 0 0 3px #6ff0dc,0 18px 40px rgba(0,0,0,.5),0 0 40px rgba(34,179,166,.5)}
+.prizebox{font-size:19px;line-height:1.5}.prizebox small{display:block;font-size:14px;color:var(--muted);font-weight:600}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -403,7 +408,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.21.9 · 2026-12-07";
+const __BUILD__ = "0.22.1 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -1101,11 +1106,11 @@ const Engine = (() => {
       groups.forEach(g => g.cells.forEach(i => { if (!keep(i)) matchCells.add(i); }));
       // depth = rang dans la réaction en chaîne : 0 = alignement, 1 = effet d'une spéciale déclenchée par l'alignement,
       // 2 = effet d'une spéciale touchée par cet effet, etc. L'affichage s'en sert pour dérouler la chaîne étape par étape.
-      const depth = new Map();
-      let cur = 0;
+      const depth = new Map(), hitN = new Map();   // hitN : combien d'explosions touchent chaque case (le boss les sent toutes)
+      let cur = 0; this._focus = 0;
       const hit = (i, d = cur) => {
         if (i == null || i < 0 || i >= N || this.hole[i]) return;
-        clear.add(i);
+        clear.add(i); hitN.set(i, (hitN.get(i) || 0) + 1);
         if (!depth.has(i) || depth.get(i) > d) depth.set(i, d);
         const p = this.grid[i];
         if (p && p.special && !p.web && !activated.has(i)) { activated.add(i); queue.push([i, d]); }
@@ -1153,7 +1158,7 @@ const Engine = (() => {
       extraHits.forEach(i => hit(i));
       if (pre) { cur = 1; pre({ hit: i => hit(i, 0), blast, activated, effects, clear }); }
       while (queue.length) { const [i, d] = queue.shift(); cur = d + 1; blast(i, this.grid[i].special); }
-      return { clear, created, effects, matchCells, depth };
+      return { clear, created, effects, matchCells, depth, hitN, bossFocus: this._focus || 0 };
     }
 
     // Première résolution après un échange (gère les combinaisons de spéciales)
@@ -1164,7 +1169,10 @@ const Engine = (() => {
         return this.resolve([], [], [], ({ hit, blast, activated, effects }) => {
           activated.add(a); activated.add(b); hit(a); hit(b);
           const moonAt = sA === 'moon' ? a : b, other = sA === 'moon' ? Q : P, otherAt = sA === 'moon' ? b : a;
+          // boss : chaque pouvoir lancé par la Pleine lune se concentre sur lui
+          this._focus = 0;
           if (sA === 'moon' && sB === 'moon') {
+            if (this.boss?.hp > 0) this._focus = 40;
             effects.push({ type: 'nova' });
             for (let i = 0; i < N; i++) hit(i);
           } else if (other.special) {
@@ -1177,6 +1185,7 @@ const Engine = (() => {
               }
             }
             effects.push({ type: 'moon', from: moonAt, cells });
+            if (this.boss?.hp > 0) this._focus = 3 * cells.length;
             blast(otherAt, sp);
             cells.forEach(hit);
           } else {
@@ -1361,7 +1370,8 @@ const Engine = (() => {
       res.bossDmg = 0;
       if (this.boss && this.boss.hp > 0) {
         const core = this.bossCore(), ring = this.bossRing();
-        for (const i of res.clear) res.bossDmg += core.includes(i) ? 2 : ring.includes(i) ? 1 : 0;
+        for (const i of res.clear) res.bossDmg += (core.includes(i) ? 2 : ring.includes(i) ? 1 : 0) * Math.max(1, res.hitN?.get(i) || 1);
+        res.bossDmg += res.bossFocus || 0;
         this.boss.hp = Math.max(0, this.boss.hp - res.bossDmg);
         this.goals.forEach(g => { if (g.type === 'boss') g.left = this.boss.hp; });
       }
@@ -2336,7 +2346,8 @@ const Snd = (() => {
 // Économie du jeu, sur le modèle de Royal Match / Royal Kingdom (sans achat réel) :
 // - vies : 5 au maximum, une de moins à chaque échec ou abandon, une regagnée toutes les 20 minutes ;
 // - pièces : gagnées en réussissant un niveau, dépensées pour +5 coups, des bonus de départ ou recharger les vies ;
-// - fioles : gagnées à chaque niveau réussi (un dixième du prix d'une décoration), dépensées au Chantier ;
+// - fioles : gagnées à chaque niveau réussi, dépensées au Chantier ; 50 niveaux (5 quartiers = un chapitre) paient
+//   juste les 15 décorations du chapitre, et le chapitre suivant ne s'ouvre qu'une fois son décor terminé ;
 // - série : victoires d'affilée sans échec (la « marmite ») : à 5, un bonus de chaque sorte offert à chaque niveau ;
 //   à 10, la Pleine lune souffle deux couleurs ; tout repart à zéro au premier échec.
 // Logique pure (aucun DOM) : `now` est passé en paramètre pour pouvoir tester.
@@ -2352,7 +2363,7 @@ const ECO = {
   toolCost: { mallet: 150, rake: 200, pick: 200, grimoire: 250, owl: 300 },
   startCoins: 300,
   decoPrice: 100,             // une décoration du Chantier, en fioles
-  fiolesWin: 10, fiolesReplay: 3,
+  fiolesWin: 30, fiolesReplay: 5,   // 50 niveaux × 30 = 1 500 = les 15 décorations d'un chapitre
   potStreak: 5, moonStreak: 10
 };
 const BOOSTERS = [
@@ -2372,7 +2383,7 @@ const TOOLS = [
 function freshSave() {
   return {
     v: 2, done: {}, best: {}, seen: {}, last: null, sfx: true, music: true,
-    coins: ECO.startCoins, stars: 0, fioles: 0, lives: ECO.maxLives, livesAt: 0, streak: 0,
+    coins: ECO.startCoins, stars: 0, fioles: 0, fiolesV2: true, chapters: {}, lives: ECO.maxLives, livesAt: 0, streak: 0,
     boosters: { fly: 1, line: 1, bomb: 1 }, tools: { mallet: 1, rake: 1, pick: 1, grimoire: 1, owl: 1 }, deco: {}, chests: {}, playing: null
   };
 }
@@ -2386,6 +2397,8 @@ function loadSave(raw, { OLD_ORDER, LEVELS }) {
   if (raw.v === 2) {
     const s = { ...save, ...raw, boosters: { ...save.boosters, ...raw.boosters }, tools: { ...save.tools, ...raw.tools } };
     if (raw.fioles == null) s.fioles = (raw.stars || 0) * 40;   // les étoiles d'avant deviennent des fioles
+    // 0.22 : un niveau rapporte 30 fioles au lieu de 10 : les niveaux déjà gagnés sont complétés
+    if (!raw.fiolesV2) { s.fioles = (s.fioles || 0) + Object.keys(raw.done || {}).length * 20; s.fiolesV2 = true; }
     return s;
   }
   const byId = arr => { const o = {}; (arr || []).forEach((v, k) => { if (v && OLD_ORDER[k]) o[OLD_ORDER[k]] = v; }); return o; };
@@ -2459,6 +2472,20 @@ function openChestIfComplete(save, district) {
   save.chests[district.key || district.name] = true; save.coins += CHEST.coins;
   for (const [k, n] of Object.entries(CHEST.boosters)) save.boosters[k] = (save.boosters[k] || 0) + n;
   return CHEST;
+}
+
+// Chapitres : 5 quartiers (50 niveaux). Le décor complet d'un chapitre ouvre le suivant et offre un grand trésor.
+const CHAPTER_DISTRICTS = 5;
+const chapterOfDistrict = d => Math.floor(d / CHAPTER_DISTRICTS);
+const chapterDistricts = (districts, ch) => districts.slice(ch * CHAPTER_DISTRICTS, (ch + 1) * CHAPTER_DISTRICTS);
+const chapterDecos = (districts, ch) => chapterDistricts(districts, ch).flatMap(D => D.decos);
+const chapterComplete = (save, districts, ch) => chapterDecos(districts, ch).every(d => save.deco[d.id]);
+const CHAPTER_PRIZE = [{ coins: 3000 }, { booster: 'fly', n: 3 }, { booster: 'line', n: 3 }, { booster: 'bomb', n: 3 },
+  { tool: 'mallet', n: 2 }, { tool: 'rake', n: 2 }, { tool: 'pick', n: 2 }, { tool: 'grimoire', n: 2 }, { tool: 'owl', n: 2 }, { pack: 'gold', n: 2 }];
+function openChapterPrize(save, districts, ch) {
+  save.chapters = save.chapters || {};
+  if (save.chapters[ch] || !chapterComplete(save, districts, ch)) return null;
+  save.chapters[ch] = true; giveGift(save, CHAPTER_PRIZE); return CHAPTER_PRIZE;
 }
 
 // Outil en cours de partie : pris dans la réserve, sinon acheté avec des pièces. Renvoie false si impossible.
@@ -3094,7 +3121,13 @@ const maxDone = () => { for (let l = CAMPAIGN_LEN - 1; l >= 0; l--) if (save.don
 // niveau spécial j (formes 3D) : ouvert après SPECIAL_EVERY × (j + 1) niveaux de la campagne
 const isSpecial = l => l >= CAMPAIGN_LEN;
 const specialOpensAt = l => SPECIAL_EVERY * (l - CAMPAIGN_LEN + 1);
-const isUnlocked = l => save.test || l === 0 || !!save.done[LEVELS[l].id] || (isSpecial(l) ? maxDone() + 1 >= specialOpensAt(l) : !!save.done[LEVELS[l - 1].id] || l <= maxDone());
+// Chapitre (5 quartiers) : son premier niveau attend que le décor du chapitre précédent soit construit au Chantier
+const chapterGate = l => {
+  if (save.test || l <= 0 || l >= CAMPAIGN_LEN || isSpecial(l) || save.done[LEVELS[l].id] || l <= maxDone()) return -1;
+  const d = districtOfRaw(l); if (d <= 0 || d % CHAPTER_DISTRICTS || DISTRICTS[d].levels[0] !== LEVELS[l].id) return -1;
+  const ch = d / CHAPTER_DISTRICTS - 1; return chapterComplete(save, DISTRICTS, ch) ? -1 : ch;
+};
+const isUnlocked = l => chapterGate(l) < 0 && (save.test || l === 0 || !!save.done[LEVELS[l].id] || (isSpecial(l) ? maxDone() + 1 >= specialOpensAt(l) : !!save.done[LEVELS[l - 1].id] || l <= maxDone()));
 // un niveau spécial n'a pas de quartier : on garde le décor du quartier en cours
 let campaignCur = 0;
 const districtOf = l => isSpecial(l) ? districtOfRaw(Math.min(campaignCur, CAMPAIGN_LEN - 1)) : districtOfRaw(l);
@@ -4454,7 +4487,7 @@ async function afterMove() {
   if (await journeyCheck()) return;
   for (let k = 0; k < 4 && !game.won() && game.moves > 0 && !game.findMove(); k++) {
     toast(fe('Plus aucun coup possible : on mélange !', 'No moves left: shuffling!')); await sleep(700);
-    game.shuffle(); game.grid.forEach(p => { const d = disp.get(p.id); if (d) d.lerp = true; });
+    game.shuffle(); game.grid.forEach(p => { const d = p && disp.get(p.id); if (d) d.lerp = true; });
     await waitSettle(); await cascade();
   }
   busy = false; idleAt = performance.now(); hint = null;
@@ -4466,6 +4499,13 @@ async function journeyCheck() {
   if (!curL?.journey) return false;
   const es = game.escapeState();
   if (es) { await journeyEnd(es); return true; }
+  // plus aucun coup : on mélange automatiquement (comme dans les grilles normales) ; fin seulement si ça ne suffit pas
+  for (let k = 0; k < 4 && !game.findMove() && !game.grid.some(p => p && p.special); k++) {
+    toast(fe('Plus aucun coup possible : on mélange !', 'No moves left: shuffling!')); await sleep(600);
+    game.shuffle(); game.grid.forEach(p => { const d = p && disp.get(p.id); if (d) d.lerp = true; });
+    await waitSettle();
+    const es2 = game.escapeState(); if (es2) { await journeyEnd(es2); return true; }
+  }
   if (!game.findMove() && !game.grid.some(p => p && p.special)) { await journeyEnd({ state: 'stuck' }); return true; }
   return false;
 }
@@ -4514,11 +4554,13 @@ function endCheck() {
     if (L.special) { specialWin(L, rew, mailTxt); return; }
     const last = cur === CAMPAIGN_LEN - 1, d = districtOf(cur), newDistrict = !last && districtOf(cur + 1) !== d;
     const extra = last ? fe(' Tout le village brille… pour cette nuit !', ' The whole village is glowing… for tonight!') : newDistrict ? fe(` Nouveau quartier débloqué : ${DISTRICTS[d + 1].name} !`, ` New district unlocked: ${DISTRICTS[d + 1].name}!`) : '';
+    const gate = !last ? chapterGate(cur + 1) : -1;   // fin de chapitre : le suivant attend le décor
+    const extraG = gate >= 0 ? fe(` Chapitre ${gate + 1} terminé ! Construis tout son décor au Chantier pour ouvrir le chapitre suivant et gagner son grand trésor.`, ` Chapter ${gate + 1} complete! Build all its scenery at the Workshop to open the next chapter and win its great treasure.`) : extra;
     const lead = L.raid ? fe(`Les ombres sont repoussées : ${L.house.toLowerCase()} brille de nouveau.`, `The shadows are driven back: ${L.house.toLowerCase()} shines again.`) : L.boss ? fe(`L'Esprit grincheux a retrouvé le sourire, et ${L.house.toLowerCase()} se rallume.`, `The Grumpy Spirit is smiling again, and ${L.house.toLowerCase()} lights up.`) : fe(`${L.house} est rallumée.`, `${L.house} is lit again.`);
     const gifts = streakGifts(rew.streak).length;
     const serie = gifts ? fe(` Série de ${rew.streak} victoires : la marmite t'offre un bonus de chaque sorte au prochain niveau${moonDouble(rew.streak) ? ', et ta Pleine lune soufflera deux couleurs' : ''} !`, ` ${rew.streak} wins in a row: the magic pot gives you one booster of each kind for the next level${moonDouble(rew.streak) ? ', and your Full Moon will blow away two colors' : ''}!`) : fe(` Marmite : ${rew.streak}/${ECO.potStreak} victoires d'affilée.`, ` Magic pot: ${rew.streak}/${ECO.potStreak} wins in a row.`);
     const chant = (save.fioles || 0) >= ECO.decoPrice && DISTRICTS.some((D, k) => k <= d && D.decos.some(x => !save.deco[x.id])) ? fe(' Tu as assez de fioles pour décorer le village : va voir le Chantier !', ' You have enough vials to decorate the village: visit the Workshop!') : '';
-    dialog(fe('La maison s\'illumine !', 'The house lights up!'), `${lead} ${fe("Score :", "Score:")} ${game.score.toLocaleString(NUM)}.${mailTxt}${serie}${extra}${chant}`,
+    dialog(fe('La maison s\'illumine !', 'The house lights up!'), `${lead} ${fe("Score :", "Score:")} ${game.score.toLocaleString(NUM)}.${mailTxt}${serie}${extraG}${chant}`,
       fe(`+${coinsIco(rew.coins)} +${fiolesIco(rew.fioles)}`, `+${coinsIco(rew.coins)} +${fiolesIco(rew.fioles)}`),
       last ? [[fe('Continuer', 'Continue'), goHome], [fe('Rejouer', 'Replay'), () => start(cur), true]] : [[fe('Continuer', 'Continue'), goHome], [fe('Niveau suivant', 'Next level'), () => start(cur + 1), true]]);
     for (let k = 0; k < 40; k++) burst(Math.floor(Math.random() * N), ['#ffc861', '#fff4cf', '#f6ff8a'][k % 3], 2, { v: .08 });
@@ -4747,7 +4789,19 @@ $('journeyB').onclick = () => {
 const inHome = () => document.body.classList.contains('mode-home');
 function setMode(m) { document.body.classList.toggle('mode-home', m === 'home'); document.body.classList.toggle('mode-play', m === 'play'); }
 // le prochain niveau de la campagne à jouer : le premier ouvert pas encore réussi
-const nextLevel = () => { const l = LEVELS.findIndex((L, i) => i < CAMPAIGN_LEN && !save.done[L.id] && isUnlocked(i)); return l < 0 ? CAMPAIGN_LEN - 1 : l; };
+const nextLevel = () => {
+  let l = LEVELS.findIndex((L, i) => i < CAMPAIGN_LEN && !save.done[L.id] && isUnlocked(i));
+  if (l < 0) l = LEVELS.findIndex((L, i) => i < CAMPAIGN_LEN && !save.done[L.id] && chapterGate(i) >= 0);   // chapitre suivant fermé
+  return l < 0 ? CAMPAIGN_LEN - 1 : l;
+};
+function gateDlg(ch) {
+  const all = chapterDecos(DISTRICTS, ch), built = all.filter(d => save.deco[d.id]).length, need = (all.length - built) * ECO.decoPrice;
+  dialog(fe(`Chapitre ${ch + 2} fermé`, `Chapter ${ch + 2} locked`),
+    fe(`Pour continuer, termine le décor du chapitre ${ch + 1} au Chantier : ${built}/${all.length} décorations construites. Il te faut encore ${need.toLocaleString(NUM)} fioles (tu en as ${(save.fioles || 0).toLocaleString(NUM)}) : rejoue des niveaux pour en gagner.`,
+       `To continue, finish chapter ${ch + 1}'s scenery at the Workshop: ${built}/${all.length} decorations built. You still need ${need.toLocaleString(NUM)} vials (you have ${(save.fioles || 0).toLocaleString(NUM)}): replay levels to earn more.`),
+    `<div class="prizebox"><small>${fe('Trésor du chapitre', 'Chapter treasure')}</small>${giftIcons(CHAPTER_PRIZE)}</div>`,
+    [[fe('Au Chantier', 'To the Workshop'), () => { $('dlg').hidden = true; chantier(); }], [fe('Fermer', 'Close'), () => { $('dlg').hidden = true; }]]);
+}
 function goHome() {
   $('dlg').hidden = true; over = true; busy = false; save.playing = null;
   setMode('home'); cur = campaignCur = nextLevel();
@@ -4931,7 +4985,7 @@ $('albumB').onclick = () => { if (inHome()) album(); };
 $('monthB').onclick = () => { if (inHome()) monthPath(); };
 $('weekB').onclick = () => { if (inHome()) weekGoals(); };
 $('medalB').onclick = () => { if (inHome()) medals(); };
-$('playB').onclick = () => { Snd.unlock(); start(nextLevel()); };
+$('playB').onclick = () => { Snd.unlock(); const l = nextLevel(), g = chapterGate(l); if (g >= 0) return gateDlg(g); start(l); };
 $('homeB').onclick = () => leave(goHome);
 $('potB').onclick = () => toast(fe(`La marmite : ${ECO.potStreak} victoires d'affilée et un bonus de chaque sorte est offert à chaque niveau ; à ${ECO.moonStreak}, la Pleine lune souffle deux couleurs. Un échec et tout repart à zéro.`, `The magic pot: ${ECO.potStreak} wins in a row and you get one booster of each kind at every level; at ${ECO.moonStreak}, the Full Moon blows away two colors. One loss and it all starts over.`));
 
@@ -5017,7 +5071,7 @@ async function applyTool(id, i) {
   if (await journeyCheck()) return;
   for (let k = 0; k < 4 && !game.won() && game.moves > 0 && !game.findMove(); k++) {
     toast(fe('Plus aucun coup possible : on mélange !', 'No moves left: shuffling!')); await sleep(700);
-    game.shuffle(); game.grid.forEach(p => { const d = disp.get(p.id); if (d) d.lerp = true; });
+    game.shuffle(); game.grid.forEach(p => { const d = p && disp.get(p.id); if (d) d.lerp = true; });
     await waitSettle(); await cascade();
   }
   busy = false; idleAt = performance.now(); hint = null; updateHUD();
@@ -5142,11 +5196,17 @@ function specials() {
 $('specials').onclick = () => { if (inHome()) specials(); };
 
 function chantier() {
-  const intro = () => fe(`Tu as ${(save.fioles || 0).toLocaleString(NUM)} fioles. Chaque niveau réussi en rapporte ${ECO.fiolesWin} (${ECO.fiolesReplay} s'il est rejoué) ; une décoration en coûte ${ECO.decoPrice}. Un quartier entièrement décoré ouvre un coffre !`, `You have ${(save.fioles || 0).toLocaleString('en-US')} vials. Each level won gives ${ECO.fiolesWin} (${ECO.fiolesReplay} if replayed); a decoration costs ${ECO.decoPrice}. A fully decorated district opens a chest!`);
+  const intro = () => fe(`Tu as ${(save.fioles || 0).toLocaleString(NUM)} fioles. Chaque niveau réussi en rapporte ${ECO.fiolesWin} (${ECO.fiolesReplay} s'il est rejoué) ; une décoration en coûte ${ECO.decoPrice}. Un quartier entièrement décoré ouvre un coffre ; un chapitre (5 quartiers, 50 niveaux) entièrement décoré offre un grand trésor et ouvre le chapitre suivant !`, `You have ${(save.fioles || 0).toLocaleString('en-US')} vials. Each level won gives ${ECO.fiolesWin} (${ECO.fiolesReplay} if replayed); a decoration costs ${ECO.decoPrice}. A fully decorated district opens a chest; a fully decorated chapter (5 districts, 50 levels) gives a great treasure and opens the next chapter!`);
   const wrap = document.createElement('div'); wrap.className = 'deco-list';
   const maxD = Math.max(...LEVELS.slice(0, CAMPAIGN_LEN).map((L, l) => isUnlocked(l) ? districtOf(l) : 0));
   DISTRICTS.forEach((D, k) => {
     if (k > maxD) return;
+    if (k % CHAPTER_DISTRICTS === 0) {
+      const ch = chapterOfDistrict(k), all = chapterDecos(DISTRICTS, ch), built = all.filter(d => save.deco[d.id]).length;
+      const hc = document.createElement('h2'); hc.className = 'chap';
+      hc.innerHTML = fe(`Chapitre ${ch + 1}`, `Chapter ${ch + 1}`) + ` <small>${built}/${all.length}</small> ` + (save.chapters?.[ch] ? fe('· trésor ouvert ✓', '· treasure opened ✓') : `<span class="prize">${giftIcons(CHAPTER_PRIZE)}</span>`);
+      wrap.appendChild(hc);
+    }
     const h = document.createElement('h3'); h.textContent = D.name + (save.chests[D.key || D.name] ? fe(' · coffre ouvert', ' · chest opened') : ''); wrap.appendChild(h);
     D.decos.forEach(x => {
       const row = document.createElement('div'); row.className = 'deco';
@@ -5158,9 +5218,18 @@ function chantier() {
           // pas de bouton désactivé (il ressemblait à un bouton actif : « rien ne se passe ») : on explique plutôt
           if ((save.fioles || 0) < ECO.decoPrice) { Snd.play('bad'); toast(fe(`Il te faut ${ECO.decoPrice} fioles, tu en as ${save.fioles || 0} : gagne encore ${Math.ceil((ECO.decoPrice - (save.fioles || 0)) / ECO.fiolesWin)} niveau(x).`, `You need ${ECO.decoPrice} vials and have ${save.fioles || 0}: win ${Math.ceil((ECO.decoPrice - (save.fioles || 0)) / ECO.fiolesWin)} more level(s).`)); return; }
           if (!buyDeco(save, x)) return;
-          const chest = openChestIfComplete(save, D);
+          const chest = openChestIfComplete(save, D), prize = openChapterPrize(save, DISTRICTS, chapterOfDistrict(k));
           store(); updateRes(true); Snd.play('special');
           renderScene(k); updateVillage();
+          if (prize) {
+            const ch = chapterOfDistrict(k), more = (ch + 1) * CHAPTER_DISTRICTS < DISTRICTS.length;
+            dialog(fe(`Chapitre ${ch + 1} terminé !`, `Chapter ${ch + 1} complete!`),
+              fe(`Le décor est entièrement construit : le grand trésor du chapitre est à toi${chest ? `, avec le coffre de ${D.name}` : ''} !${more ? ` Le chapitre ${ch + 2} est ouvert.` : ''}`,
+                 `The scenery is fully built: the chapter's great treasure is yours${chest ? `, along with ${D.name}'s chest` : ''}!${more ? ` Chapter ${ch + 2} is open.` : ''}`),
+              `<div class="prizebox">${giftIcons(chest ? [{ coins: chest.coins }, ...CHAPTER_PRIZE] : CHAPTER_PRIZE)}</div>`,
+              [[fe('Merci !', 'Thanks!'), () => { $('dlg').hidden = true; updateRes(true); if (inHome()) { buildHome(); return; } if (!started) preLevel(cur); else if (game.won() || game.lost()) start(cur); else over = false; }]]);
+            Snd.play('win'); return;
+          }
           if (chest) { dialog(fe(`${D.name} est entièrement décoré !`, `${D.name} is fully decorated!`), fe(`Le coffre du quartier s'ouvre : ${chest.coins} pièces et un bonus de chaque sorte.`, `The district chest opens: ${chest.coins} coins and one booster of each kind.`), fe(`+${coinsIco(chest.coins)}`, `+${coinsIco(chest.coins)}`), [[fe('Merci !', 'Thanks!'), () => { $('dlg').hidden = true; if (inHome()) { buildHome(); return; } if (!started) preLevel(cur); else if (game.won() || game.lost()) start(cur); else over = false; }]]); return; }
           // mise à jour sur place : la liste ne bouge pas (elle remontait tout en haut quand on la reconstruisait)
           const ok = document.createElement('span'); ok.className = 'ok'; ok.textContent = fe('Construit', 'Built'); b.replaceWith(ok);
@@ -5178,7 +5247,7 @@ function chantier() {
     [[fe('Fermer', 'Close'), () => { $('dlg').hidden = true; if (inHome()) return; if (!started) preLevel(cur); else over = wasOver; }]], wrap);
 }
 
-window.__vf = { get game() { return game; }, attempt, attemptPath, start, tetraMove, applyTool, get busy() { return busy; }, get save() { return save; } };
+window.__vf = { get game() { return game; }, goHome, chantier, ids: () => LEVELS.map(L => L.id), attempt, attemptPath, start, tetraMove, applyTool, get busy() { return busy; }, get save() { return save; } };
 // ---------- Contrôles ----------
 let down = null;
 // Toucher une ombre : ses colonnes s'éclairent sur le plateau et sa règle s'affiche

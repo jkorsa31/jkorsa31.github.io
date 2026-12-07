@@ -1,7 +1,7 @@
 // Mon Village Fantôme : copie hors ligne (service worker). Le jeu se lance même sans réseau.
 // Page : le réseau d'abord, sans le cache HTTP du navigateur (pour avoir la dernière version), la copie si le réseau ne répond pas.
 // Le reste (icônes, police) : la copie d'abord, mise à jour en arrière-plan.
-const CACHE = 'village-fantome-0.21.9';
+const CACHE = 'village-fantome-0.22.1';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
