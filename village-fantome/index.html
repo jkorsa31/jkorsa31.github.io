@@ -408,7 +408,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.22.1 · 2026-12-07";
+const __BUILD__ = "0.22.2 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -3760,10 +3760,10 @@ function tetraShow(res) {
 const SPIRIT = { light: '#ffffff', hue: '#dcd6ff', dark: '#9488d8', line: '#2a2260' };
 function drawBoss(g, cx, cy, w, mood, alpha = 1, flash = 0) {
   // l'Esprit grincheux : un grand fantôme translucide dont l'humeur se lit sur le visage
-  g.save(); g.translate(cx, cy); g.scale(w / 2, w / 2); g.globalAlpha = alpha * .93; curP = w * dpr; g.lineJoin = g.lineCap = 'round';
+  g.save(); g.translate(cx, cy); g.scale(w / 2, w / 2); g.globalAlpha = alpha * (flash ? .62 : .4); curP = w * dpr; g.lineJoin = g.lineCap = 'round';
   toy(g, p => { p.moveTo(-.86, 0); p.arc(0, -.06, .86, Math.PI, 0); p.lineTo(.86, .78); for (let k = 0; k < 4; k++) { const x0 = .86 - k * .43; p.quadraticCurveTo(x0 - .1, .98, x0 - .215, .8); p.quadraticCurveTo(x0 - .33, .62, x0 - .43, .8); } p.closePath(); },
     flash ? { light: '#fff0f0', hue: '#ffc2c8', dark: '#d07088', line: '#5a1830' } : SPIRIT, { lw: .08, y0: -.92, y1: .9, glow: 'rgba(220,214,255,.8)', inside: p => shine(p, -.4, -.6, .22, .09, -.5, .7) });
-  g.globalAlpha = alpha;
+  g.globalAlpha = alpha * .8;
   eyes(g, 0, -.14, .15, .3);
   g.strokeStyle = '#2a2260'; g.lineWidth = .08;
   const a = 1 - mood;
