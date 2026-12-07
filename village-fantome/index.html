@@ -403,7 +403,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.21.1 · 2026-12-07";
+const __BUILD__ = "0.21.2 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -3235,7 +3235,7 @@ const ICE = { light: '#f4fdff', hue: '#b5e6fb', dark: '#74bfe6', line: '#2a6c9c'
 const unitCanvas = () => { const P = Math.max(8, Math.round(S * dpr)), c = document.createElement('canvas'); c.width = c.height = P; const g = c.getContext('2d'); curP = P; g.translate(P / 2, P / 2); g.scale(P / 2, P / 2); g.lineJoin = g.lineCap = 'round'; return [c, g]; };
 function makeFog(level) {
   // nuage de brume en volutes ; la brume épaisse est plus dense, avec une spirale
-  const [c, g] = unitCanvas(), a = level === 1 ? .46 : .68;
+  const [c, g] = unitCanvas(), a = level === 1 ? .8 : .97;
   const puffs = level === 1 ? [[-.45, .2, .42], [.05, -.12, .5], [.5, .22, .4], [0, .42, .46]] : [[-.5, -.3, .46], [.45, -.35, .46], [-.5, .4, .46], [.5, .4, .46], [0, 0, .62], [0, -.55, .36], [0, .6, .36]];
   g.fillStyle = `rgba(120,110,190,${a * .5})`; g.beginPath(); for (const [x, y, r] of puffs) { g.moveTo(x + r, y + .07); g.arc(x, y + .07, r, 0, 7); } g.fill();
   for (const [x, y, r] of puffs) { const gr = g.createRadialGradient(x - r * .3, y - r * .4, r * .1, x, y, r); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, `rgba(214,210,255,${a})`); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
@@ -3860,8 +3860,8 @@ function frame(t) {
   let moving = false;
   if (game && game.isTetra) tetraDraw(t);
   if (game && !game.isTetra) {
-    // cases embrumées (teinte sous les pièces)
-    for (let i = 0; i < N; i++) if (game.fog[i]) { const [r, c] = rc(i); ctx.fillStyle = game.fog[i] > 1 ? 'rgba(190,180,255,.38)' : 'rgba(190,180,255,.22)'; rr(ctx, c * S + 1.5, r * S + 1.5, S - 3, S - 3, S * .14); ctx.fill(); }
+    // brume : un lit de nuages SOUS les pièces (demande du joueur : on reconnaît mieux les objets posés dessus)
+    for (let i = 0; i < N; i++) if (game.fog[i]) { const [r, c] = rc(i), dx = Math.sin(t / 1300 + i) * S * .03; ctx.drawImage(fogSpr[game.fog[i]], c * S - S * .06 + dx, r * S - S * .06, S * 1.12, S * 1.12); }
     // pavés sous les pièces
     for (let i = 0; i < N; i++) if (game.stone[i] && game.block[i]?.type !== 'lock') { const [r, c] = rc(i); drawStone(ctx, c * S, r * S, S); }
     // pièces
@@ -3910,8 +3910,6 @@ function frame(t) {
     if (game.raid) drawRaidColumns(t);
     // givre par-dessus les pièces
     for (let i = 0; i < N; i++) if (game.frost[i]) { const [r, c] = rc(i); drawFrostTile(ctx, c * S, r * S, S, game.frost[i]); }
-    // brume par-dessus les pièces
-    for (let i = 0; i < N; i++) if (game.fog[i]) { const [r, c] = rc(i); ctx.drawImage(fogSpr[game.fog[i]], c * S, r * S, S, S); }
     // toiles
     for (let i = 0; i < N; i++) { const p = game.grid[i]; if (p && p.web) { const d = disp.get(p.id); ctx.drawImage(webSpr, d.x * S, d.y * S, S, S); } }
     // lierre
