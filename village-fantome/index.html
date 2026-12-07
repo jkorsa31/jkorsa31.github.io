@@ -411,7 +411,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.22.5 · 2026-12-07";
+const __BUILD__ = "0.22.6 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -2572,9 +2572,10 @@ function addShards(save, n) {
 // Essais gagnés à chaque niveau réussi : 2 (simple), 5 (difficile), 10 (Veillée, gravité inversée).
 // Retourner une deuxième lanterne coûte un essai ; une paire trouvée reste allumée. Grille finie = étape suivante
 // et récompense ; 15 étapes, puis la saison recommence.
-const MEMO_STAGES = 15, MEMO_SYMBOLS = 10;
+const MEMO_STAGES = 15, MEMO_SYMBOLS = 16;
 const memoTriesFor = L => L.raid ? 10 : L.hard ? 5 : 2;
-const memoPairs = stage => Math.min(8, 4 + Math.floor((stage - 1) / 3));
+// la grille grandit à chaque étape (4 paires à l'étape 1, 16 dès l'étape 13) : les lanternes magiques ne la finissent pas d'un coup
+const memoPairs = stage => Math.min(16, 3 + stage);
 // Lanternes magiques (dès l'étape 5) : une paire de plus (deux dès l'étape 10). Retrouvées ensemble, chacune des deux
 // révèle 3 autres paires ; si elles révèlent une autre paire magique, celle-ci s'active à son tour.
 const MEMO_MAGIC = 99, MEMO_MAGIC_FROM = 5, MEMO_MAGIC_REVEAL = 3;
@@ -4906,6 +4907,7 @@ function mailbag() {
 $('mailB').onclick = () => { if (inHome()) mailbag(); };
 // ---------- Le grenier aux lanternes (memory) ----------
 const memoImgs = {};
+const MEMO_BLOCKS = [{ type: 'crate', hp: 1 }, { type: 'chest', hp: 2 }, { type: 'gargoyle', hp: 3 }, { type: 'imp', hp: 2 }, { type: 'icebox', hp: 1 }, { type: 'brazier', hp: 1 }];   // symboles 10 à 15
 function memoImg(sym) {   // 0-5 : les objets ; 6-9 : les pièces spéciales ; 99 : la lanterne magique
   if (sym === MEMO_MAGIC && !memoImgs[sym]) {
     const c = document.createElement('canvas'); c.width = c.height = 120; const x = c.getContext('2d');
@@ -4917,7 +4919,7 @@ function memoImg(sym) {   // 0-5 : les objets ; 6-9 : les pièces spéciales ; 9
     x.fillStyle = '#b5650d'; x.font = 'bold 26px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('×3', 60, 62);
     memoImgs[sym] = c.toDataURL();
   }
-  if (!memoImgs[sym]) { const c = document.createElement('canvas'); c.width = c.height = 120; const x = c.getContext('2d'); withSize(60, 2, () => x.drawImage(sym < 6 ? sprite(sym % COLORS.length, null) : sprite([2, 1, 3, 0][sym - 6], ['row', 'fly', 'bomb', 'moon'][sym - 6]), 0, 0)); memoImgs[sym] = c.toDataURL(); }
+  if (!memoImgs[sym]) { const c = document.createElement('canvas'); c.width = c.height = 120; const x = c.getContext('2d'); withSize(60, 2, () => x.drawImage(sym < 6 ? sprite(sym % COLORS.length, null) : sym < 10 ? sprite([2, 1, 3, 0][sym - 6], ['row', 'fly', 'bomb', 'moon'][sym - 6]) : blockSprite(MEMO_BLOCKS[sym - 10]), 0, 0)); memoImgs[sym] = c.toDataURL(); }
   return memoImgs[sym];
 }
 function memory() {
@@ -4926,6 +4928,7 @@ function memory() {
   const fr = document.createElement('div'); fr.className = 'memo-frise'; wrap.appendChild(fr);
   for (let k = 1; k <= MEMO_STAGES; k++) { const i = document.createElement('i'); i.className = (k < m.stage ? 'on' : '') + (k % 5 === 0 ? ' big' : ''); fr.appendChild(i); }
   const grid = document.createElement('div'); grid.className = 'memo'; wrap.appendChild(grid);
+  grid.style.gridTemplateColumns = `repeat(${m.cards.length <= 16 ? 4 : m.cards.length <= 25 ? 5 : 6}, 1fr)`;
   const info = () => { top.innerHTML = fe(`<span>Étape <b>${m.stage}</b>/${MEMO_STAGES}</span><span>Récompense : ${giftIcons(memoReward(m.stage))}</span><span>Essais <b>${m.tries}</b></span>`, `<span>Stage <b>${m.stage}</b>/${MEMO_STAGES}</span><span>Reward: ${giftIcons(memoReward(m.stage))}</span><span>Tries <b>${m.tries}</b></span>`); };
   let first = null, lock = false;
   const btns = m.cards.map((sym, k) => {
