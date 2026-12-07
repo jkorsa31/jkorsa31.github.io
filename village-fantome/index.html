@@ -330,6 +330,9 @@ body.mode-home .toast{bottom:auto;top:44%}
 .board.g-up{background:linear-gradient(#6a2a80,#3a1650);box-shadow:0 0 0 3px #ff8fd6,0 18px 40px rgba(0,0,0,.5),0 0 40px rgba(224,82,192,.5)}
 .board.g-path{background:linear-gradient(#17605a,#0c3d3a);box-shadow:0 0 0 3px #6ff0dc,0 18px 40px rgba(0,0,0,.5),0 0 40px rgba(34,179,166,.5)}
 .prizebox{font-size:19px;line-height:1.5}.prizebox small{display:block;font-size:14px;color:var(--muted);font-weight:600}
+.memo button.magic{box-shadow:0 0 22px 6px rgba(255,214,90,.95);transform:scale(1.08)}
+.memo button.pop{animation:memoPop .45s ease}
+@keyframes memoPop{0%{transform:scale(.7)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -408,7 +411,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.22.3 · 2026-12-07";
+const __BUILD__ = "0.22.5 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -2572,6 +2575,10 @@ function addShards(save, n) {
 const MEMO_STAGES = 15, MEMO_SYMBOLS = 10;
 const memoTriesFor = L => L.raid ? 10 : L.hard ? 5 : 2;
 const memoPairs = stage => Math.min(8, 4 + Math.floor((stage - 1) / 3));
+// Lanternes magiques (dès l'étape 5) : une paire de plus (deux dès l'étape 10). Retrouvées ensemble, chacune des deux
+// révèle 3 autres paires ; si elles révèlent une autre paire magique, celle-ci s'active à son tour.
+const MEMO_MAGIC = 99, MEMO_MAGIC_FROM = 5, MEMO_MAGIC_REVEAL = 3;
+const memoMagicPairs = stage => stage >= 10 ? 2 : stage >= MEMO_MAGIC_FROM ? 1 : 0;
 function memoReward(stage) {
   if (stage === MEMO_STAGES) return [{ coins: 600 }, { tool: 'owl' }, { tool: 'grimoire' }, { booster: 'bomb' }, { pack: 'gold' }];
   if (stage % 5 === 0) return [{ coins: 300 }, { tool: 'owl' }, { pack: 'silver' }];
@@ -2583,26 +2590,43 @@ function memoState(save, rand = Math.random) {
   if (!m.cards) {
     const sym = [...Array(MEMO_SYMBOLS).keys()];
     for (let k = sym.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); [sym[k], sym[j]] = [sym[j], sym[k]]; }
-    const cards = [...sym.slice(0, memoPairs(m.stage)), ...sym.slice(0, memoPairs(m.stage))];
+    const one = [...sym.slice(0, memoPairs(m.stage)), ...Array(memoMagicPairs(m.stage)).fill(MEMO_MAGIC)];
+    const cards = [...one, ...one];
     for (let k = cards.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); [cards[k], cards[j]] = [cards[j], cards[k]]; }
     m.cards = cards; m.found = cards.map(() => false);
   }
   return m;
 }
 // Retourner deux lanternes a et b (un essai). Renvoie null s'il n'y a plus d'essai.
-function memoTry(save, a, b) {
+function memoTry(save, a, b, rand = Math.random) {
   const m = memoState(save);
   if (m.tries <= 0 || a === b || m.found[a] || m.found[b]) return null;
   m.tries--;
-  const match = m.cards[a] === m.cards[b];
-  if (match) { m.found[a] = m.found[b] = true; save.stats = { ...(save.stats || {}), pairs: (save.stats?.pairs || 0) + 1 }; }
+  const match = m.cards[a] === m.cards[b], auto = [];   // auto : paires révélées par les lanternes magiques, dans l'ordre
+  if (match) {
+    m.found[a] = m.found[b] = true;
+    const queue = m.cards[a] === MEMO_MAGIC ? [a, b] : [];
+    while (queue.length) {
+      const from = queue.shift();
+      for (let n = 0; n < MEMO_MAGIC_REVEAL; n++) {
+        const left = m.cards.map((c, k) => k).filter(k => !m.found[k]);
+        if (!left.length) break;
+        // une paire au hasard parmi les restantes
+        const i = left[Math.floor(rand() * left.length)], j = left.find(k => k !== i && m.cards[k] === m.cards[i]);
+        if (j == null) break;
+        m.found[i] = m.found[j] = true; auto.push({ from, pair: [i, j], magic: m.cards[i] === MEMO_MAGIC });
+        if (m.cards[i] === MEMO_MAGIC) queue.push(i, j);
+      }
+    }
+    save.stats = { ...(save.stats || {}), pairs: (save.stats?.pairs || 0) + 1 + auto.length };
+  }
   let gift = null, stage = m.stage;
   if (m.found.every(Boolean)) {
     gift = memoReward(m.stage); giveGift(save, gift);
     save.stats = { ...(save.stats || {}), memoStages: (save.stats?.memoStages || 0) + 1 };
     m.stage = m.stage >= MEMO_STAGES ? 1 : m.stage + 1; m.cards = null;
   }
-  return { match, gift, stage };
+  return { match, gift, stage, auto };
 }
 
 // ---------- Le passage du fantôme (comme Richard's Journey de Royal Kingdom) ----------
@@ -4746,17 +4770,20 @@ function drawJourney(t) {
     ctx.fillStyle = p.c; ctx.beginPath(); ctx.ellipse(x * S, y * S, p.r * S, p.r * S * .8, n, 0, 7); ctx.fill();
   });
   // sous le plateau : la chambre du fantôme (barrière) et la sortie
+  // entre les deux (le fantôme est tantôt à gauche, tantôt à droite : une largeur négative recouvrait tout)
+  const m0 = Math.min(gx1, ex1), m1 = Math.max(gx0, ex0); ctx.fillStyle = '#2a2f6e'; ctx.fillRect(m0 * S, yb, (m1 - m0) * S, BOT * S);
   ctx.fillStyle = '#5a2f2a'; ctx.fillRect(gx0 * S, yb, (gx1 - gx0) * S, BOT * S);
-  ctx.strokeStyle = '#3a1f1a'; ctx.lineWidth = 2; for (let r = 0; r < 3; r++) for (let c = gx0 * 2; c < gx1 * 2; c++) ctx.strokeRect((c / 2 + (r % 2) * .25) * S, yb + r * BOT * S / 3, S / 2, BOT * S / 3);
+  ctx.save(); ctx.beginPath(); ctx.rect(gx0 * S, yb, (gx1 - gx0) * S, BOT * S); ctx.clip();
+  ctx.strokeStyle = '#3a1f1a'; ctx.lineWidth = 2; for (let r = 0; r < 3; r++) for (let c = gx0 * 2; c <= gx1 * 2; c++) ctx.strokeRect((c / 2 + (r % 2) * .25) * S, yb + r * BOT * S / 3, S / 2, BOT * S / 3);
+  ctx.restore();
   ctx.fillStyle = '#c98a1e'; ctx.fillRect(gx0 * S, yb, (gx1 - gx0) * S, S * .12);
   drawGhost(ctx, (gx0 + gx1) / 2 * S, yb + BOT * S * .55, S * .9, flow?.lose);
   ctx.fillStyle = '#0a0d24'; ctx.fillRect(ex0 * S, yb, (ex1 - ex0) * S, BOT * S);
   ctx.strokeStyle = '#4a4f9e'; ctx.lineWidth = 3; for (let c = ex0; c <= ex1; c += .5) { ctx.beginPath(); ctx.moveTo(c * S, yb); ctx.lineTo(c * S, yb + BOT * S); ctx.stroke(); }
   ctx.fillStyle = '#8fd14f'; const ax = (ex0 + ex1) / 2 * S, ay = yb + BOT * S * .5 + Math.sin(t / 250) * S * .08;
   ctx.beginPath(); ctx.moveTo(ax - S * .3, ay - S * .15); ctx.lineTo(ax + S * .3, ay - S * .15); ctx.lineTo(ax, ay + S * .25); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#2a2f6e'; ctx.fillRect(gx1 * S, yb, (ex0 - gx1) * S, BOT * S);
   ctx.font = `600 ${S * .26}px Fredoka, sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffe9a8';
-  ctx.fillText('sortie', ax, yb + BOT * S * .92);
+  ctx.fillText(fe('sortie', 'exit'), ax, yb + BOT * S * .92);
 }
 async function journeyEnd(es) {
   busy = true; over = true;
@@ -4879,7 +4906,17 @@ function mailbag() {
 $('mailB').onclick = () => { if (inHome()) mailbag(); };
 // ---------- Le grenier aux lanternes (memory) ----------
 const memoImgs = {};
-function memoImg(sym) {   // 0-5 : les objets ; 6-9 : les pièces spéciales
+function memoImg(sym) {   // 0-5 : les objets ; 6-9 : les pièces spéciales ; 99 : la lanterne magique
+  if (sym === MEMO_MAGIC && !memoImgs[sym]) {
+    const c = document.createElement('canvas'); c.width = c.height = 120; const x = c.getContext('2d');
+    const gr = x.createRadialGradient(60, 60, 4, 60, 60, 58); gr.addColorStop(0, '#fffbe0'); gr.addColorStop(.45, '#ffd25a'); gr.addColorStop(1, 'rgba(255,150,40,0)');
+    x.fillStyle = gr; x.beginPath(); x.arc(60, 60, 58, 0, 7); x.fill();
+    x.fillStyle = '#fff'; x.strokeStyle = '#b5650d'; x.lineWidth = 4; x.beginPath();
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 17 : 42; x.lineTo(60 + Math.cos(a) * r, 60 + Math.sin(a) * r); }
+    x.closePath(); x.fill(); x.stroke();
+    x.fillStyle = '#b5650d'; x.font = 'bold 26px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('×3', 60, 62);
+    memoImgs[sym] = c.toDataURL();
+  }
   if (!memoImgs[sym]) { const c = document.createElement('canvas'); c.width = c.height = 120; const x = c.getContext('2d'); withSize(60, 2, () => x.drawImage(sym < 6 ? sprite(sym % COLORS.length, null) : sprite([2, 1, 3, 0][sym - 6], ['row', 'fly', 'bomb', 'moon'][sym - 6]), 0, 0)); memoImgs[sym] = c.toDataURL(); }
   return memoImgs[sym];
 }
@@ -4902,18 +4939,27 @@ function memory() {
       if (first == null) { first = k; return; }
       const a = first; first = null; lock = true;
       const r = memoTry(save, a, k); store(); info();
-      setTimeout(() => {
-        lock = false;
+      setTimeout(async () => {
         if (r.match) { btns[a].face(true); btns[k].face(true); Snd.play('light'); } else { btns[a].face(false); btns[k].face(false); }
+        // lanternes magiques : chaque paire révélée s'allume à son tour, depuis la lanterne qui l'a trouvée
+        if (r.auto?.length) {
+          toast(fe('Lanternes magiques : elles révèlent des paires !', 'Magic lanterns: they reveal pairs!'));
+          for (const x of r.auto) {
+            btns[x.from].classList.add('magic'); await sleep(330);
+            x.pair.forEach(j => { btns[j].face(true); btns[j].classList.add('pop'); });
+            Snd.play(x.magic ? 'special' : 'light'); btns[x.from].classList.remove('magic');
+          }
+        }
+        lock = false;
         if (r.gift) { updateRes(true); announce([{ txt: fe(`Étape ${r.stage} réussie`, `Stage ${r.stage} cleared`), gift: r.gift, src: 'memo' }]); setTimeout(memory, 900); }
-        if (r.match) quest('pairs'); if (r.gift) quest('memo');
+        if (r.match) quest('pairs', 1 + (r.auto?.length || 0)); if (r.gift) quest('memo');
         buildHome();
       }, r.match ? 350 : 900);
     };
     grid.appendChild(b); return b;
   });
   info();
-  dialog(fe('Le grenier aux lanternes', 'The Lantern Attic'), fe('Retrouve les paires : chaque fois que tu retournes deux lanternes, tu utilises un essai. Les niveaux gagnés en donnent (2, 5 pour un difficile, 10 pour une Veillée).', 'Find the pairs: each time you turn over two lanterns, you use a try. Winning levels gives you tries (2, 5 for a hard one, 10 for a Vigil).'), '', [[fe('Fermer', 'Close'), () => { $('dlg').hidden = true; }]], wrap);
+  dialog(fe('Le grenier aux lanternes', 'The Lantern Attic'), fe('Retrouve les paires : chaque fois que tu retournes deux lanternes, tu utilises un essai. Les niveaux gagnés en donnent (2, 5 pour un difficile, 10 pour une Veillée).' + (m.cards.includes(MEMO_MAGIC) ? ' Les étoiles ×3 : retrouve-les ensemble et chacune révèle 3 paires !' : ''), 'Find the pairs: each time you turn over two lanterns, you use a try. Winning levels gives you tries (2, 5 for a hard one, 10 for a Vigil).' + (m.cards.includes(MEMO_MAGIC) ? ' The ×3 stars: find them together and each one reveals 3 pairs!' : '')), '', [[fe('Fermer', 'Close'), () => { $('dlg').hidden = true; }]], wrap);
 }
 $('memoB').onclick = () => { if (inHome()) memory(); };
 // ---------- Les défis : chemin du mois, objectifs de la semaine, médailles du mois ----------
@@ -5247,7 +5293,7 @@ function chantier() {
     [[fe('Fermer', 'Close'), () => { $('dlg').hidden = true; if (inHome()) return; if (!started) preLevel(cur); else over = wasOver; }]], wrap);
 }
 
-window.__vf = { get game() { return game; }, goHome, chantier, journeyEnd, startJourney: st => start(-1, journeyLevel(st)), get over() { return over; }, ids: () => LEVELS.map(L => L.id), attempt, attemptPath, start, tetraMove, applyTool, get busy() { return busy; }, get save() { return save; } };
+window.__vf = { get game() { return game; }, goHome, chantier, memory, journeyEnd, startJourney: st => start(-1, journeyLevel(st)), get over() { return over; }, ids: () => LEVELS.map(L => L.id), attempt, attemptPath, start, tetraMove, applyTool, get busy() { return busy; }, get save() { return save; } };
 // ---------- Contrôles ----------
 let down = null;
 // Toucher une ombre : ses colonnes s'éclairent sur le plateau et sa règle s'affiche
