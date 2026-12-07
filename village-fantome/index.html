@@ -403,7 +403,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.21.5 · 2026-12-07";
+const __BUILD__ = "0.21.6 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -2223,7 +2223,7 @@ const districtOfRaw = districtOf;   // main.js redéfinit districtOf pour les ni
 const PATH_NAMES = { 4: 'Luciole', 5: 'Feu follet', 6: 'Feu follet', 7: 'Lanterne', 8: 'Lanterne' };
 const SPECIAL_NAMES = { row: 'Feu follet !', col: 'Feu follet !', fly: 'Luciole !', bomb: 'Lanterne !', moon: 'Pleine lune !' };
 // Durée des effets des pièces spéciales (ms), assez longue pour être suivie à l'œil
-const DUR = { row: 300, col: 300, bomb: 340, fly: 340, moon: 380, nova: 520 };
+const DUR = { row: 430, col: 430, bomb: 480, fly: 470, moon: 530, nova: 730 };
 
 // Petites chaumières (ou feux de veille) dessinées automatiquement pour les niveaux sans maison dans le décor.
 // Elles se placent au second plan, le long de la colline, aux emplacements libres.
@@ -3025,27 +3025,27 @@ if (LANG === 'en') {
 }
 const NUM = LANG === 'en' ? 'en-US' : 'fr-FR';
 
-// Vitesse des animations : 0.21.4, deux fois plus rapide qu'avant (demande de Joel).
+// Vitesse des animations : 0.21.6, intermédiaire entre la vitesse d'origine et ×2 (environ ×1,4).
 // Augmenter les durées (ms) / baisser les vitesses (cases par image) pour ralentir encore.
 const ANIM = {
-  swap: .26,          // échange de deux pièces (part du chemin parcourue par image)
-  fallAcc: .05,      // accélération de la chute (cases / image²)
-  fallMax: .52,        // vitesse maximale de chute (cases / image)
-  slideMin: .07,     // vitesse minimale d'un glissement en diagonale
-  grow: .07,         // apparition d'une pièce spéciale
-  popMs: 150,         // disparition d'une pièce
-  pauseMin: 120,      // pause minimale entre l'effacement et la chute
-  pauseFx: .5,       // part de la durée des effets attendue avant la chute
-  wiggleMs: 160,      // échange refusé (aller-retour)
-  orbMs: 310,         // étincelle des Veillées
-  chainMs: 210,       // délai entre deux crans d'une réaction en chaîne (spéciale qui en déclenche une autre)
-  comboFlashMs: 40,  // les pièces d'un nouvel alignement (combo) s'illuminent brièvement avant de disparaître
+  swap: .19,          // échange de deux pièces (part du chemin parcourue par image)
+  fallAcc: .024,      // accélération de la chute (cases / image²)
+  fallMax: .40,        // vitesse maximale de chute (cases / image)
+  slideMin: .05,     // vitesse minimale d'un glissement en diagonale
+  grow: .05,         // apparition d'une pièce spéciale
+  popMs: 220,         // disparition d'une pièce
+  pauseMin: 190,      // pause minimale entre l'effacement et la chute
+  pauseFx: .62,       // part de la durée des effets attendue avant la chute
+  wiggleMs: 220,      // échange refusé (aller-retour)
+  orbMs: 450,         // étincelle des Veillées
+  chainMs: 300,       // délai entre deux crans d'une réaction en chaîne (spéciale qui en déclenche une autre)
+  comboFlashMs: 60,  // les pièces d'un nouvel alignement (combo) s'illuminent brièvement avant de disparaître
   comboRestMs: 20,    // petite pause après chaque chute, avant le combo suivant
   // Cinématique des spéciales déclenchées par le joueur (échange, toucher, chemin) : ralentie pour être savourée
-  specialSlow: 1,   // facteur appliqué aux effets et aux crans de réaction en chaîne du premier temps du coup
-  duoMergeMs: 260,    // deux spéciales échangées : elles se rejoignent et se chargent avant d'exploser
-  duoChargeMs: 320,
-  tetraStart: 120, tetraPause: 280, tetraRefill: 220, tetraBornMs: 220
+  specialSlow: 1.35,   // facteur appliqué aux effets et aux crans de réaction en chaîne du premier temps du coup
+  duoMergeMs: 380,    // deux spéciales échangées : elles se rejoignent et se chargent avant d'exploser
+  duoChargeMs: 460,
+  tetraStart: 170, tetraPause: 400, tetraRefill: 320, tetraBornMs: 320
 };
 // ---------- Sauvegarde ----------
 // Joueurs (profils sur l'appareil) : chacun sa sauvegarde ; voir src/users.js
@@ -4204,7 +4204,7 @@ function showRes(res, slow = 1) {
   // Luciole : sa cible ne disparaît qu'à son arrivée (demande du joueur), et ce que l'impact déclenche attend aussi
   // ordre : la Luciole détruit d'abord ses voisines, puis s'envole, et sa cible n'éclate qu'à son arrivée
   // (la Luciole reste sur sa case pendant que ses voisines éclatent, puis décolle)
-  const FLY_TRAVEL = DUR.fly / 1.35 * slow, FLY_WAIT = 170 * slow, flyArr = new Map(), flyRing = new Map(), flyHome = new Set();
+  const FLY_TRAVEL = DUR.fly / 1.35 * slow, FLY_WAIT = 240 * slow, flyArr = new Map(), flyRing = new Map(), flyHome = new Set();
   let flyDepth = Infinity;
   res.effects.forEach(e => {
     if (e.type !== 'fly') return;
@@ -4410,22 +4410,22 @@ async function afterMove() {
   const ev = game.endTurn(), grown = ev.ivy;
   if (ev.bossWebs.length) {
     ev.bossWebs.forEach(i => burst(i, 'rgba(255,255,255,.9)', 8, { r: .035, v: .05 }));
-    toast(fe("L'Esprit grincheux tisse des toiles !", 'The Grumpy Spirit weaves webs!')); Snd.play('bossAct'); await sleep(300);
+    toast(fe("L'Esprit grincheux tisse des toiles !", 'The Grumpy Spirit weaves webs!')); Snd.play('bossAct'); await sleep(420);
   }
   if (ev.regen?.length) {
     const foes = game.raid.waves[game.raid.wave];
     ev.regen.forEach(({ foe, amount }) => { const f = foes[foe]; texts.push({ txt: `+${amount}`, x: f.col + f.w / 2, y: -TOP * .55, size: .4, col: '#7ee08a', t0: performance.now() }); });
-    Snd.play('ivy'); await sleep(240);
+    Snd.play('ivy'); await sleep(340);
   }
   if (ev.raidWebs.length) {
     ev.raidWebs.forEach(i => burst(i, 'rgba(255,255,255,.9)', 8, { r: .035, v: .05 }));
-    toast(fe('Les ombres lancent des toiles !', 'The shadows throw webs!')); Snd.play('bossAct'); await sleep(300);
+    toast(fe('Les ombres lancent des toiles !', 'The shadows throw webs!')); Snd.play('bossAct'); await sleep(420);
   }
   if (ev.bossMove) { const [r, c] = ev.bossMove.to; texts.push({ txt: fe('Hop !', 'Hop!'), x: c + 1, y: r + .3, size: .38, col: '#d9d2ff', t0: performance.now() }); Snd.play('fly'); await waitSettle(); }
   if (grown != null) {
     ivyBorn[grown] = performance.now(); burst(grown, '#6dbb5e', 8, { r: .06, v: .05 }); Snd.play('ivy');
     const [r, c] = rc(grown); texts.push({ txt: fe('Le lierre pousse !', 'The ivy grows!'), x: c + .5, y: r + .3, size: .3, col: '#a8e89a', t0: performance.now() });
-    updateHUD(); await sleep(300);
+    updateHUD(); await sleep(420);
   }
   if (await journeyCheck()) return;
   for (let k = 0; k < 4 && !game.won() && game.moves > 0 && !game.findMove(); k++) {
