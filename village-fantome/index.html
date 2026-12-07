@@ -412,7 +412,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.23.0 · 2026-12-07";
+const __BUILD__ = "0.23.1 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -522,6 +522,7 @@ function canPlay(u, date = new Date()) {
 const EN = {
   // objets
   bougies: 'candles', plumes: 'feathers', 'clés': 'keys', champignons: 'mushrooms', lunes: 'moons', feuilles: 'leaves',
+  jaunes: 'yellows', verts: 'greens', bleus: 'blues', rouges: 'reds', violets: 'purples', oranges: 'oranges',
   // pièces spéciales, bonus et outils
   'Luciole': 'Firefly', 'Feu follet': "Will-o'-wisp", 'Lanterne': 'Lantern', 'Pleine lune': 'Full Moon',
   'Luciole !': 'Firefly!', 'Feu follet !': "Will-o'-wisp!", 'Lanterne !': 'Lantern!', 'Pleine lune !': 'Full Moon!',
@@ -595,7 +596,7 @@ const EN = {
   "Les objets sont posés sur les quatre faces d'une pyramide. Fais-la tourner en glissant le doigt pour voir toutes les faces. Touche un triangle puis un voisin pour les échanger : dès que 3 triangles identiques se touchent, même d'une face à l'autre, ils disparaissent. Plus le groupe est gros, plus la pièce spéciale créée est puissante (4 → Luciole, 5 → Feu follet qui vide toute une face, 6 → Lanterne, 8 → Pleine lune).": "The objects sit on the four faces of a pyramid. Spin it by sliding your finger to see every face. Tap a triangle then a neighbor to swap them: as soon as 3 matching triangles touch, even across faces, they vanish. The bigger the group, the stronger the special piece (4 → Firefly, 5 → Will-o'-wisp that clears a whole face, 6 → Lantern, 8 → Full Moon).",
   'Les premiers pas': 'First steps', 'La chaumière du veilleur': "The watchman's cottage",
   'Bienvenue au village !': 'Welcome to the village!',
-  "Échange deux objets voisins pour en aligner au moins 3 identiques : ils disparaissent et d'autres tombent à leur place. Ramasse les bougies pour rallumer la première maison.": 'Swap two neighboring objects to line up at least 3 of a kind: they vanish and others fall into their place. Collect the candles to relight the first house.',
+  "Échange deux objets voisins pour en aligner au moins 3 identiques : ils disparaissent et d'autres tombent à leur place. Ramasse les pièces jaunes pour rallumer la première maison.": 'Swap two neighboring objects to line up at least 3 of a kind: they vanish and others fall into their place. Collect the yellow pieces to light up the first house.',
   'Le sous-bois brumeux': 'The misty undergrowth', 'La cabane du bûcheron': "The woodcutter's hut",
   'Le sentier de lumière': 'The trail of light', 'La maisonnette du sentier': 'The trail cottage',
   'Veillée des ronces': 'Bramble vigil', 'Le feu des ronces': 'The bramble fire',
@@ -1956,13 +1957,13 @@ const GEN_DEFS = [
 // Données du jeu : objets, niveaux, quartiers (et leur décor SVG).
 
 // Pour ajouter un niveau : voir CLAUDE.md.
-const COLORS = [
-  { hue: '#f39a2e', light: '#ffd08a', dark: '#a3540a', label: 'bougies' },
-  { hue: '#22b6a3', light: '#8eeadb', dark: '#0d665b', label: 'plumes' },
-  { hue: '#8a66ee', light: '#c9b6ff', dark: '#4a2ea6', label: 'clés' },
-  { hue: '#e24a5a', light: '#ff9fa8', dark: '#8c1d2b', label: 'champignons' },
-  { hue: '#3a86e4', light: '#9cc6ff', dark: '#194a94', label: 'lunes' },
-  { hue: '#78b53a', light: '#c4ec95', dark: '#3d6b13', label: 'feuilles' }
+const COLORS = [   // pièces de base : couleurs franches (les 4 premières suffisent aux niveaux à 4 couleurs)
+  { hue: '#ffd21f', light: '#fff3a6', dark: '#d99a00', label: 'jaunes' },
+  { hue: '#3cc451', light: '#a6f0a8', dark: '#1d7d2c', label: 'verts' },
+  { hue: '#2f7ff0', light: '#9cc8ff', dark: '#1748a8', label: 'bleus' },
+  { hue: '#ec3340', light: '#ff9da4', dark: '#a3121f', label: 'rouges' },
+  { hue: '#9a4fe6', light: '#d5b4ff', dark: '#5a22a0', label: 'violets' },
+  { hue: '#ff8a1f', light: '#ffc98f', dark: '#b8530a', label: 'oranges' }
 ];
 const LEVEL_DEFS = [
   { id: 'ruelle', name: 'La ruelle des brumes', house: 'La maison de la chandelière', colors: 5, moves: 11,
@@ -2036,7 +2037,7 @@ const LEVEL_DEFS = [
   // ---- Niveaux ajoutés pour une progression plus douce (le réglage des coups vient de tools/tune.mjs) ----
   { id: 'premiers-pas', name: 'Les premiers pas', house: 'La chaumière du veilleur', colors: 5, moves: 10,
     goals: [{ type: 'color', color: 0, count: 15 }], map: ["........", "........", "........", "........", "........", "........", "........", "........"],
-    intro: ['Bienvenue au village !', "Échange deux objets voisins pour en aligner au moins 3 identiques : ils disparaissent et d'autres tombent à leur place. Ramasse les bougies pour rallumer la première maison."] },
+    intro: ['Bienvenue au village !', "Échange deux objets voisins pour en aligner au moins 3 identiques : ils disparaissent et d'autres tombent à leur place. Ramasse les pièces jaunes pour rallumer la première maison."] },
   { id: 'sous-bois', name: 'Le sous-bois brumeux', house: 'La cabane du bûcheron', colors: 5, moves: 34,
     goals: [{ type: 'fog' }, { type: 'color', color: 1, count: 15 }],
     map: ["ff....ff", "f.w..w.f", "........", "..ffff..", "..ffff..", "........", "f.w..w.f", "ff....ff"] },
@@ -3217,7 +3218,7 @@ const noglow = g => { g.shadowColor = 'transparent'; g.shadowBlur = 0; };
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 // ---------- Objets façon « jouets » : silhouettes pleines, contour sombre, volume et reflet ----------
 // Chaque objet est une forme (plus une bille avec un dessin dessus) : bougie, plume, clé, champignon, lune, feuille.
-const LINE = ['#7a3200', '#06443c', '#2a1470', '#650d1a', '#0c2a66', '#274808'];
+const LINE = ['#7a5200', '#145214', '#0b2f73', '#6b0d18', '#3c1470', '#7a3200'];
 const pal = c => ({ ...COLORS[c], line: LINE[c] });
 const CREAM = { light: '#fffdf4', hue: '#f7e8c8', dark: '#d2b07c', line: '#5a3a16' };
 const GOLD = { light: '#fff6b8', hue: '#ffc93c', dark: '#e08a0c', line: '#6b3c00' };
@@ -3247,55 +3248,16 @@ function crescent(g, x0, y0, R, x1, y1, r) {
   const A1 = Math.atan2(p1[1] - y0, p1[0] - x0), A2 = Math.atan2(p2[1] - y0, p2[0] - x0), B1 = Math.atan2(p1[1] - y1, p1[0] - x1), B2 = Math.atan2(p2[1] - y1, p2[0] - x1);
   g.moveTo(p1[0], p1[1]); g.arc(x0, y0, R, A1, A2, false); g.arc(x1, y1, r, B2, B1, true); g.closePath();
 }
+// Pièces de base simples (demande de Joel) : une couleur franche et une forme simple chacune, faciles à repérer
+// 0 jaune (rond), 1 vert (carré), 2 bleu (goutte), 3 rouge (cœur), 4 violet (losange), 5 orange (triangle)
+const gem = (g, col, path, o = {}) => toy(g, path, col, { lw: .12, y0: -.75, y1: .8, ...o, inside: p => { shine(p, -.22, -.38, .2, .1, -.5, .7); shine(p, .3, .32, .07, .05, 0, .35); } });
 const SHAPES = [
-  (g, col) => { // bougie
-    toy(g, p => rp(p, -.5, -.14, 1, 1, .2), col, { y0: -.2, y1: .86, inside: p => {
-      p.fillStyle = 'rgba(255,255,255,.55)'; p.beginPath(); rp(p, -.5, -.22, 1, .24, .1); p.fill();
-      p.beginPath(); p.ellipse(-.2, .04, .1, .16, 0, 0, 7); p.ellipse(.2, .0, .08, .2, 0, 0, 7); p.fill();
-      p.fillStyle = 'rgba(255,255,255,.28)'; p.beginPath(); rp(p, -.3, .1, .13, .6, .06); p.fill();
-    } });
-    g.strokeStyle = '#3a2208'; g.lineWidth = .07; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, -.16); g.lineTo(0, -.3); g.stroke();
-    const fl = p => { p.moveTo(0, -.98); p.bezierCurveTo(.36, -.62, .28, -.26, 0, -.24); p.bezierCurveTo(-.28, -.26, -.36, -.62, 0, -.98); };
-    toy(g, fl, GOLD, { lw: .1, y0: -.98, y1: -.24, glow: '#ffd54a' });
-    g.fillStyle = '#fffbe0'; g.beginPath(); g.ellipse(0, -.45, .09, .16, 0, 0, 7); g.fill();
-  },
-  (g, col) => { // plume
-    g.rotate(-.6);
-    toy(g, p => { p.moveTo(0, -.94); p.bezierCurveTo(.66, -.55, .52, .28, .1, .56); p.lineTo(.07, .92); p.lineTo(-.07, .92); p.lineTo(-.1, .56); p.bezierCurveTo(-.52, .28, -.66, -.55, 0, -.94); p.closePath(); }, col, { inside: p => {
-      p.strokeStyle = 'rgba(0,0,0,.22)'; p.lineWidth = .05; p.lineCap = 'round';
-      for (const y of [-.5, -.22, .06, .32]) { p.beginPath(); p.moveTo(0, y + .14); p.lineTo(.42, y - .1); p.moveTo(0, y + .14); p.lineTo(-.42, y - .1); p.stroke(); }
-      p.strokeStyle = 'rgba(255,255,255,.85)'; p.lineWidth = .075; p.beginPath(); p.moveTo(0, -.78); p.lineTo(0, .9); p.stroke();
-      shine(p, -.2, -.42, .09, .24, .25, .45);
-    } });
-  },
-  (g, col) => { // clé
-    g.rotate(.62);
-    toy(g, p => { p.moveTo(.4, -.48); p.arc(0, -.48, .4, 0, 7); rp(p, -.12, -.14, .24, 1.06, .07); rp(p, .06, .44, .36, .18, .05); rp(p, .06, .69, .27, .16, .05); }, col, { inside: p => shine(p, -.17, -.66, .1, .17, .6, .55) });
-    g.fillStyle = col.line; g.beginPath(); g.arc(0, -.5, .16, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = .05; g.beginPath(); g.arc(0, -.5, .16, .3, 2.2); g.stroke();
-  },
-  (g, col) => { // champignon
-    toy(g, p => rp(p, -.26, -.06, .52, .93, .22), CREAM, { y0: 0, y1: .9 });
-    toy(g, p => { p.moveTo(-.88, .1); p.bezierCurveTo(-.94, -.56, -.48, -.92, 0, -.92); p.bezierCurveTo(.48, -.92, .94, -.56, .88, .1); p.bezierCurveTo(.5, .28, -.5, .28, -.88, .1); p.closePath(); }, col, { y0: -.92, y1: .28, inside: p => {
-      p.fillStyle = '#fff8ee'; for (const [x, y, r] of [[-.45, -.24, .17], [.1, -.56, .2], [.52, -.14, .14], [-.02, -.06, .1], [-.72, .06, .09]]) { p.beginPath(); p.arc(x, y, r, 0, 7); p.fill(); }
-      shine(p, -.42, -.62, .2, .08, -.6, .5);
-    } });
-  },
-  (g, col) => { // croissant de lune
-    toy(g, p => crescent(p, -.08, 0, .88, .36, -.2, .7), col, { inside: p => shine(p, -.55, -.42, .09, .24, .55, .55) });
-    toy(g, p => star4(p, .44, -.36, .3), GOLD, { lw: .09, y0: -.66, y1: -.06, glow: '#ffe98a' });
-  },
-  (g, col) => { // feuille
-    g.rotate(.55);
-    g.lineCap = 'round'; g.strokeStyle = col.line; g.lineWidth = .22; g.beginPath(); g.moveTo(0, .5); g.lineTo(0, .92); g.stroke();
-    g.strokeStyle = col.dark; g.lineWidth = .1; g.stroke();
-    toy(g, p => { p.moveTo(0, -.94); p.bezierCurveTo(.86, -.6, .8, .34, 0, .62); p.bezierCurveTo(-.8, .34, -.86, -.6, 0, -.94); p.closePath(); }, col, { inside: p => {
-      p.strokeStyle = 'rgba(0,0,0,.2)'; p.lineWidth = .05; p.lineCap = 'round';
-      for (const y of [-.4, -.1, .2]) { p.beginPath(); p.moveTo(.42, y - .2); p.quadraticCurveTo(.2, y, 0, y + .1); p.quadraticCurveTo(-.2, y, -.42, y - .2); p.stroke(); }
-      p.strokeStyle = 'rgba(255,255,255,.6)'; p.lineWidth = .06; p.beginPath(); p.moveTo(0, -.72); p.lineTo(0, .6); p.stroke();
-      shine(p, -.3, -.4, .1, .22, .45, .45);
-    } });
-  }
+  (g, col) => gem(g, col, p => { p.arc(0, .02, .7, 0, 7); }),
+  (g, col) => gem(g, col, p => rp(p, -.64, -.62, 1.28, 1.28, .26)),
+  (g, col) => gem(g, col, p => { p.moveTo(0, -.78); p.bezierCurveTo(.3, -.38, .66, -.06, .66, .3); p.arc(0, .3, .66, 0, Math.PI); p.bezierCurveTo(-.66, -.06, -.3, -.38, 0, -.78); p.closePath(); }),
+  (g, col) => gem(g, col, p => { p.moveTo(0, .74); p.bezierCurveTo(-.5, .34, -.8, .02, -.76, -.3); p.bezierCurveTo(-.72, -.7, -.18, -.78, 0, -.4); p.bezierCurveTo(.18, -.78, .72, -.7, .76, -.3); p.bezierCurveTo(.8, .02, .5, .34, 0, .74); p.closePath(); }),
+  (g, col) => gem(g, col, p => { p.moveTo(0, -.8); p.quadraticCurveTo(.12, -.66, .74, -.02); p.quadraticCurveTo(.12, .66, 0, .8); p.quadraticCurveTo(-.12, .66, -.74, -.02); p.quadraticCurveTo(-.12, -.66, 0, -.8); p.closePath(); }),
+  (g, col) => gem(g, col, p => { p.moveTo(0, -.74); p.quadraticCurveTo(.08, -.7, .76, .52); p.quadraticCurveTo(.78, .64, .64, .64); p.lineTo(-.64, .64); p.quadraticCurveTo(-.78, .64, -.76, .52); p.quadraticCurveTo(-.08, -.7, 0, -.74); p.closePath(); })
 ];
 // Feu follet : une flamme en fuseau, pointée dans le sens où elle va balayer (horizontale ici)
 function wispToy(g, col) {
