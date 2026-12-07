@@ -388,7 +388,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.20.0 · 2026-12-07";
+const __BUILD__ = "0.20.1 · 2026-12-07";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -3720,17 +3720,32 @@ function drawPiece(p, d, t) {
   if (d.land) { const k = (t - d.land) / 430; if (k >= 1) d.land = 0; else { const e = Math.exp(-4.2 * k) * Math.cos(k * 13); sy = 1 - .2 * e; sx = 1 + .13 * e; } }
   else if (d.vy > .06) { const st = Math.min(.13, d.vy * .45); sy = 1 + st; sx = 1 - st * .55; }
   let x = (d.x + .5) * S, y = (d.y + .5) * S;
-  if (p.special === 'moon') {
-    const pr = S * (.6 + .06 * Math.sin(t / 260));
-    const gr = ctx.createRadialGradient(x, y, S * .2, x, y, pr); gr.addColorStop(0, 'rgba(255,244,200,.6)'); gr.addColorStop(1, 'rgba(255,244,200,0)');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, pr, 0, 7); ctx.fill();
-  } else if (p.special === 'bomb') {
-    const pr = S * (.56 + .05 * Math.sin(t / 200)), gr = ctx.createRadialGradient(x, y, S * .1, x, y, pr); gr.addColorStop(0, 'rgba(255,214,110,.5)'); gr.addColorStop(1, 'rgba(255,214,110,0)');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, pr, 0, 7); ctx.fill();
-  } else if (p.special === 'row' || p.special === 'col') { const f = 1 + .05 * Math.sin(t / 110 + p.id); if (p.special === 'row') sx *= f; else sy *= f; }
-  else if (p.special === 'fly') y += Math.sin(t / 240 + p.id) * S * .035;
+  if (p.special) {
+    // Les pièces spéciales doivent sauter aux yeux : case dorée lumineuse qui palpite, rayons qui tournent,
+    // pièce un peu plus grosse cernée d'un halo blanc, petites étoiles qui scintillent
+    const pu = .5 + .5 * Math.sin(t / 260 + p.id), hs = S * .47, moon = p.special === 'moon';
+    ctx.save(); ctx.translate(x, y);
+    const gl = ctx.createRadialGradient(0, 0, S * .25, 0, 0, S * (.78 + .08 * pu)); gl.addColorStop(0, `rgba(255,236,150,${.55 + .25 * pu})`); gl.addColorStop(1, 'rgba(255,200,80,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, S * .9, 0, 7); ctx.fill();
+    const pg = ctx.createLinearGradient(0, -hs, 0, hs);
+    if (moon) { pg.addColorStop(0, '#fff7d0'); pg.addColorStop(1, '#c9a2ff'); } else { pg.addColorStop(0, '#fff3b0'); pg.addColorStop(1, '#ffb42e'); }
+    rr(ctx, -hs, -hs, 2 * hs, 2 * hs, S * .14); ctx.fillStyle = pg; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.rotate(t / 1400 + p.id); ctx.fillStyle = 'rgba(255,255,255,.5)';
+    for (let k = 0; k < 8; k++) { ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(S * .13, -S); ctx.lineTo(-S * .13, -S); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+    rr(ctx, -hs, -hs, 2 * hs, 2 * hs, S * .14); ctx.strokeStyle = `rgba(255,255,255,${.75 + .25 * pu})`; ctx.lineWidth = S * .05; ctx.stroke();
+    ctx.restore();
+    s *= 1.06 + .03 * pu;
+    if (p.special === 'row') sx *= 1 + .05 * Math.sin(t / 110 + p.id); else if (p.special === 'col') sy *= 1 + .05 * Math.sin(t / 110 + p.id);
+    else if (p.special === 'fly') y += Math.sin(t / 240 + p.id) * S * .035;
+    ctx.shadowColor = '#ffffff'; ctx.shadowBlur = S * dpr * .14;
+  }
   const w = S * s * sx, h = S * s * sy;
   ctx.drawImage(spr, x - w / 2, y - h / 2 + S * s * (1 - sy) * .44 * up, w, h);
+  if (p.special) {
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff'; for (let k = 0; k < 2; k++) { const tw = Math.max(0, Math.sin(t / 300 + p.id * 2 + k * 2.6)); ctx.beginPath(); star4(ctx, x + (k ? -1 : 1) * S * .36, y + (k ? .34 : -.36) * S, S * .13 * tw); ctx.fill(); }
+  }
   if (p.special === 'moon') {   // six éclats aux couleurs des objets tournent autour d'elle
     for (let k = 0; k < 6; k++) { const a = t / 700 + k * 1.047, px = x + Math.cos(a) * S * .47, py = y + Math.sin(a) * S * .47; ctx.fillStyle = COLORS[k].light; ctx.beginPath(); star4(ctx, px, py, S * .07); ctx.fill(); }
   } else if (p.special === 'fly') {
