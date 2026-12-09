@@ -346,6 +346,9 @@ body:not(.mode-home) #rStars{display:none}
   .stat{padding:6px 10px}
   .tools{margin:6px 0 2px}
 }
+.lvls .qsel{font-size:16px;max-width:210px}
+.lvls .qgo{display:flex;gap:6px;align-items:center}
+.lvls .qgo input{width:74px;font-size:16px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:inherit}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -424,7 +427,7 @@ body:not(.mode-home) #rStars{display:none}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.24.0 · 2026-12-09";
+const __BUILD__ = "0.24.1 · 2026-12-09";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -4776,13 +4779,25 @@ function updateVillage() {
   const qd = Math.min(listDistrict ?? districtOf(cur), lastD);
   const nav = (txt, to) => { const b = document.createElement('button'); b.className = 'lb'; b.textContent = txt; b.disabled = to < 0 || to > lastD; b.onclick = () => { listDistrict = to; updateVillage(); }; box.appendChild(b); };
   nav('◀', qd - 1);
-  const lab = document.createElement('span'); lab.className = 'qlab'; lab.textContent = fe(`Quartier ${qd + 1}`, `District ${qd + 1}`); box.appendChild(lab);
+  // accès rapide : menu des quartiers, et « Niveau n° … » pour aller directement à un numéro
+  const sel = document.createElement('select'); sel.className = 'qsel lb'; sel.setAttribute('aria-label', fe('Quartier', 'District'));
+  for (let d = 0; d <= lastD; d++) { const o = document.createElement('option'); o.value = d; o.textContent = `${fe('Quartier', 'District')} ${d + 1} · ${DISTRICTS[d].levels.map(levelIndex).filter(l => l >= 0).map(l => l + 1).join('-').replace(/-.*-/, '–')}`; o.selected = d === qd; sel.appendChild(o); }
+  sel.onchange = () => { listDistrict = +sel.value; updateVillage(); }; box.appendChild(sel);
+  const go = document.createElement('form'); go.className = 'qgo';
+  go.innerHTML = `<input type="number" inputmode="numeric" min="1" max="${CAMPAIGN_LEN}" placeholder="${fe('n°', 'no.')}" aria-label="${fe('Numéro du niveau', 'Level number')}"><button class="lb" type="submit">${fe('Jouer', 'Play')}</button>`;
+  go.onsubmit = e => {
+    e.preventDefault(); const l = (+go.querySelector('input').value || 0) - 1;
+    if (l < 0 || l >= CAMPAIGN_LEN) return;
+    if (!isUnlocked(l)) { toast(fe(`Le niveau ${l + 1} n'est pas encore ouvert`, `Level ${l + 1} isn't open yet`)); return; }
+    go.querySelector('input').blur(); leave(() => start(l));
+  };
   LEVELS.forEach((L, l) => {
     if (isSpecial(l) || districtOf(l) !== qd) return;
     const b = document.createElement('button'); b.className = 'lb' + (L.hard ? ' hard' : ''); b.textContent = `${save.done[L.id] ? '✓ ' : ''}${l + 1}`; b.title = `${fe('Niveau', 'Level')} ${l + 1} : ${L.name}`;
     b.disabled = !isUnlocked(l); b.setAttribute('aria-current', l === cur); b.onclick = () => leave(() => start(l)); box.appendChild(b);
   });
   nav('▶', qd + 1);
+  box.appendChild(go);
 }
 // ---------- Le passage du fantôme ----------
 let pebbles = [], flow = null;
