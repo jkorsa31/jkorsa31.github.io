@@ -427,7 +427,7 @@ body:not(.mode-home) #rStars{display:none}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.24.1 · 2026-12-09";
+const __BUILD__ = "0.24.2 · 2026-12-09";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -1472,8 +1472,10 @@ const Engine = (() => {
 
     trySwap(a, b) {
       const [ra, ca] = rc(a), [rb, cb] = rc(b);
-      if (Math.abs(ra - rb) + Math.abs(ca - cb) !== 1) return false;
       const pa = this.grid[a], pb = this.grid[b];
+      // en Chemin de lumière (tracé en 8 directions), deux pièces spéciales en diagonale se combinent aussi
+      const diagCombo = this.mode === 'path' && pa?.special && pb?.special && Game.adj8(a, b);
+      if (Math.abs(ra - rb) + Math.abs(ca - cb) !== 1 && !diagCombo) return false;
       if (this.ivy[a] || this.ivy[b]) return false;
       // en Chemin de lumière, on n'échange que pour déclencher une pièce spéciale (comme en mode classique)
       if (this.mode === 'path' && !this.grid[a]?.special && !this.grid[b]?.special) return false;
@@ -4338,12 +4340,21 @@ function showRes(res, slow = 1) {
     [e.to, ...(e.carry || [])].forEach(j => flyArr.set(j, Math.max(flyArr.get(j) || 0, arrive))); if (e.carry) carryAt = Math.max(carryAt, arrive); flyDepth = Math.min(flyDepth, e.depth || 1);
     if (e.from >= 0 && !e.stagger) { flyHome.add(e.from); Game.ring(e.from).forEach(j => { if (j !== e.to) flyRing.set(j, base + 60 * slow); }); }
   });
-  const extra = flyArr.size ? Math.max(0, Math.max(...flyArr.values()) - flyDepth * CH) : 0;
+  // Pleine lune : ses éclairs partent l'un après l'autre ; chaque case attend que son éclair l'atteigne (et ce qui suit attend aussi)
+  const moonArr = new Map();
+  res.effects.forEach(e => {
+    if (e.type !== 'moon') return;
+    const base = Math.max(0, (e.depth || 1) - 1) * CH, span = DUR.moon * slow / 2.2, n = e.cells.length || 1;
+    e.cells.forEach((i, j) => moonArr.set(i, Math.max(moonArr.get(i) || 0, base + span * (j / n) + 90 * slow)));
+    flyDepth = Math.min(flyDepth, e.depth || 1);
+  });
+  const lastArr = Math.max(0, ...flyArr.values(), ...moonArr.values());
+  const extra = flyArr.size || moonArr.size ? Math.max(0, lastArr - flyDepth * CH) : 0;
   res.flyExtra = extra;
-  const dl = i => { const d = res.depth?.get(i) ?? 0; return flyArr.has(i) ? flyArr.get(i) : flyRing.has(i) ? flyRing.get(i) : d * CH + (d > flyDepth ? extra : 0); };
+  const dl = i => { const d = res.depth?.get(i) ?? 0; return Math.max(moonArr.get(i) || 0, flyArr.has(i) ? flyArr.get(i) : flyRing.has(i) ? flyRing.get(i) : d * CH + (d > flyDepth ? extra : 0)); };
   const flown = {};
   for (const { i, p, d: dd } of res.removed) {
-    const d = disp.get(p.id), [r, c] = rc(i), delay = flyArr.has(i) ? flyArr.get(i) : flyRing.has(i) ? flyRing.get(i) : (dd || 0) * CH + ((dd || 0) > flyDepth ? extra : 0);
+    const d = disp.get(p.id), [r, c] = rc(i), delay = Math.max(moonArr.get(i) || 0, flyArr.has(i) ? flyArr.get(i) : flyRing.has(i) ? flyRing.get(i) : (dd || 0) * CH + ((dd || 0) > flyDepth ? extra : 0));
     if (p.special === 'fly' && flyHome.has(i)) { disp.delete(p.id); continue; }   // c'est l'effet qui dessine la Luciole, sur place puis en vol
     // les objets demandés par un objectif s'envolent vers lui (quelques-uns par coup, pour rester lisible)
     const ge = p.color >= 0 && !p.special && goalEls.find(x => x.g.type === 'color' && x.g.color === p.color);
@@ -5390,6 +5401,8 @@ function pathMove(e) {
   // une pièce spéciale glissée vers une case voisine (d'une autre couleur) se déclenche, comme en mode classique
   pathSwap = null;
   if (n === 1 && game.grid[path[0]].special && adj(path[0], i) && p && (col < 0 || p.color !== col)) { pathSwap = i; return; }
+  // deux pièces spéciales voisines (même en diagonale, même de la même couleur) : on les combine, pas de tracé
+  if (n === 1 && game.grid[path[0]].special && p?.special && Game.adj8(path[0], i)) { pathSwap = i; return; }
   if (col >= 0 && !path.includes(i) && Game.adj8(path[n - 1], i) && p && p.color === col) { path.push(i); Snd.play('note', path.length); if (navigator.vibrate) try { navigator.vibrate(8); } catch (_) {} }
 }
 cv.addEventListener('pointerdown', e => { if (game?.isTetra) return tetraPointer('down', e); if (raidTap(e)) return; if (busy || over) return; const i = cellAt(e); if (i == null) return;
@@ -5398,7 +5411,7 @@ cv.addEventListener('pointerdown', e => { if (game?.isTetra) return tetraPointer
   down = { i, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} idleAt = performance.now(); hint = null;
   // pièce spéciale : un appui long la déclenche sur place
   clearTimeout(holdT);
-  if (game.grid[i]?.special) holdT = setTimeout(() => { if (down && down.i === i) { down = null; sel = null; lastTap = null; attemptPath([i]); } }, 450);
+  if (game.grid[i]?.special) holdT = setTimeout(() => { if (down && down.i === i) { down = null; sel = null; lastTap = null; attemptPath([i]); } }, 650);
 });
 // déclencher une pièce spéciale sur place : appui long ou double appui (demande du joueur)
 let holdT = 0, lastTap = null;
@@ -5406,6 +5419,8 @@ cv.addEventListener('pointermove', e => {
   if (game?.isTetra) return tetraPointer('move', e);
   if (isPath()) { if (path.length) pathMove(e); return; }
   if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y, th = cv.getBoundingClientRect().width / 8 * .3;
+  // le doigt bouge : c'est un échange qui commence, pas un appui long (sinon la spéciale partait seule au lieu de se combiner)
+  if (Math.max(Math.abs(dx), Math.abs(dy)) > 6) clearTimeout(holdT);
   if (Math.max(Math.abs(dx), Math.abs(dy)) < th) return;
   clearTimeout(holdT);
   let [r, c] = rc(down.i); if (Math.abs(dx) > Math.abs(dy)) c += Math.sign(dx); else r += Math.sign(dy);
