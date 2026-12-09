@@ -334,6 +334,18 @@ body.mode-home .toast{bottom:auto;top:44%}
 .memo button.pop{animation:memoPop .45s ease}
 @keyframes memoPop{0%{transform:scale(.7)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
 .season-b{display:block;margin:10px auto 0;font-size:15px}
+/* jeu : en-tête plus compact pour que le plateau tienne à l'écran (iPhone) */
+body:not(.mode-home) #rStars{display:none}
+@media(max-width:600px){
+  .game{padding-top:8px}
+  .hud{gap:6px;margin-bottom:6px}
+  .res{flex-wrap:nowrap}
+  .res .lb,.res .r{padding-top:6px;padding-bottom:6px}
+  .lv strong{font-size:20px}
+  .modebar{margin:4px 0}
+  .stat{padding:6px 10px}
+  .tools{margin:6px 0 2px}
+}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -412,7 +424,7 @@ body.mode-home .toast{bottom:auto;top:44%}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.23.1 · 2026-12-07";
+const __BUILD__ = "0.24.0 · 2026-12-09";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -2257,7 +2269,10 @@ const LEVELS = [...ORDER.map((id, k) => {
   const L = ALL_DEFS.find(x => x.id === id);
   // apprentissage : aucune pièce spéciale aux niveaux 1 à 5, puis une de plus par niveau (6 Feu follet, 7 Luciole, 8 Lanterne, 9 Pleine lune)
   const allowed = k < 5 ? [] : k < 8 ? ['row', 'fly', 'bomb'].slice(0, k - 4) : null;
-  return { ...(k % 10 === 0 ? threeColors(L) : L), gravity: (k + 1) % 5 === 0 ? 'up' : 'down', hard: (k + 1) % 5 === 4, ...(allowed ? { allowed } : {}) };
+  // moins de coups (Joel ne chutait presque jamais) : −20 % aux niveaux 10 à 29, −10 % de 30 à 59, −5 % ensuite
+  const B = k % 10 === 0 ? threeColors(L) : L, cut = k < 9 ? 1 : k < 29 ? .8 : k < 59 ? .9 : .95;
+  const moves = B.moves && B.moves < 500 ? Math.max(6, Math.round(B.moves * cut)) : B.moves;
+  return { ...B, moves, gravity: (k + 1) % 5 === 0 ? 'up' : 'down', hard: (k + 1) % 5 === 4, ...(allowed ? { allowed } : {}) };
 }), ...(CAMPAIGN.length ? SPECIALS : []).map(id => ({ ...ALL_DEFS.find(x => x.id === id), special: true, gravity: 'down', hard: false }))];
 const levelIndex = id => LEVELS.findIndex(L => L.id === id);
 const SCENES = [
@@ -3818,7 +3833,24 @@ let busy = false, over = false, sel = null, hint = null, idleAt = performance.no
 
 let TOP = 0; // hauteur (en cases) de la bande des ombres au-dessus du plateau, pour les Veillées
 let BOT = 0; // bande sous le plateau (passage du fantôme : la chambre du fantôme et la sortie)
+// Le plateau tient en entier à l'écran avec les outils (iPhone) : on réduit sa largeur s'il dépasse en hauteur
+let fitting = false;
+function fitBoard() {
+  const bd = $('board'), tl = $('tools');
+  if (fitting || inHome() || !bd.offsetHeight) return;
+  fitting = true; bd.style.maxWidth = '';
+  const safeB = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+  const bottom = tl.getBoundingClientRect().bottom + window.scrollY - document.querySelector('main.game').getBoundingClientRect().top - window.scrollY;
+  const over = bottom + Math.max(10, safeB) - window.innerHeight + (document.querySelector('main.game').getBoundingClientRect().top + window.scrollY);
+  if (over > 0) {
+    const h = bd.offsetHeight - over, pad = bd.offsetHeight - cv.offsetHeight, w = Math.max(250, (h - pad) * 8 / (8 + TOP + BOT) + pad);
+    bd.style.maxWidth = Math.floor(w) + 'px'; bd.style.marginLeft = bd.style.marginRight = 'auto';
+  }
+  fitting = false;
+}
+window.addEventListener('resize', () => { fitBoard(); });
 function resize() {
+  fitBoard();
   const w = cv.clientWidth || 320; dpr = Math.min(window.devicePixelRatio || 1, 2.5); S = w / 8;
   cv.width = Math.round(w * dpr); cv.height = Math.round(w * (8 + TOP + BOT) / 8 * dpr);
   cache.clear(); fogSpr = [null, makeFog(1), makeFog(2)]; webSpr = makeWeb(); ivySpr = makeIvy();
@@ -4738,11 +4770,11 @@ function updateVillage() {
     h.classList.toggle('lit', done); h.classList.toggle('locked', !isUnlocked(l)); h.classList.toggle('cur', l === cur);
     h.setAttribute('aria-label', `${fe('Niveau', 'Level')} ${l + 1} : ${LEVELS[l].name}${!isUnlocked(l) ? fe(' (verrouillé)', ' (locked)') : done ? fe(' (réussi)', ' (done)') : ''}`);
   });
-  // Liste des niveaux : seulement en mode test, et seulement le quartier affiché (avec ◀ ▶ pour changer de quartier)
-  const box = $('lvls'); box.innerHTML = ''; box.hidden = !save.test;
-  if (!save.test) return;
-  const qd = listDistrict ?? districtOf(cur);
-  const nav = (txt, to) => { const b = document.createElement('button'); b.className = 'lb'; b.textContent = txt; b.disabled = to < 0 || to >= DISTRICTS.length; b.onclick = () => { listDistrict = to; updateVillage(); }; box.appendChild(b); };
+  // Liste des niveaux, pour tout le monde : le quartier affiché (◀ ▶ pour changer), seuls les niveaux ouverts se jouent
+  const box = $('lvls'); box.innerHTML = ''; box.hidden = false;
+  const lastD = save.test ? DISTRICTS.length - 1 : Math.max(0, ...LEVELS.map((L, l) => !isSpecial(l) && isUnlocked(l) ? districtOf(l) : 0));
+  const qd = Math.min(listDistrict ?? districtOf(cur), lastD);
+  const nav = (txt, to) => { const b = document.createElement('button'); b.className = 'lb'; b.textContent = txt; b.disabled = to < 0 || to > lastD; b.onclick = () => { listDistrict = to; updateVillage(); }; box.appendChild(b); };
   nav('◀', qd - 1);
   const lab = document.createElement('span'); lab.className = 'qlab'; lab.textContent = fe(`Quartier ${qd + 1}`, `District ${qd + 1}`); box.appendChild(lab);
   LEVELS.forEach((L, l) => {
@@ -5630,6 +5662,13 @@ function resetZoom() {
 window.visualViewport?.addEventListener('resize', () => { if (inHome() && window.visualViewport.scale > 1.01) setTimeout(resetZoom, 800); });
 // iPhone : pas de zoom de la page par pincement (le double appui est déjà neutralisé par touch-action: manipulation)
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+// double appui (pour déclencher une pièce spéciale) : iOS l'interprète comme un zoom ; on l'empêche partout sauf dans les champs
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const n = Date.now();
+  if (n - lastTouchEnd < 380 && !e.target.closest?.('input,textarea,select')) e.preventDefault();
+  lastTouchEnd = n;
+}, { passive: false });
 // iPhone : après avoir tapé dans un champ, le clavier peut laisser la page décalée (les boutons ne répondent
 // plus là où on les voit) ; on la remet en place quand le clavier se ferme
 document.addEventListener('focusout', e => { if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) setTimeout(() => { if (!document.activeElement || !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) window.scrollTo(0, 0); }, 60); });
