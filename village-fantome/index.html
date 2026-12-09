@@ -427,7 +427,7 @@ body:not(.mode-home) #rStars{display:none}
 <div class="dlg" id="dlg" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="dT"></h2><p id="dP"></p><div class="big" id="dB"></div><div id="dX"></div><div class="btns" id="dBtns"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const __BUILD__ = "0.24.2 · 2026-12-09";
+const __BUILD__ = "0.24.3 · 2026-12-09";
 // Joueurs et droits d'accès (étape 1 : profils sur l'appareil, sans serveur).
 // Chaque joueur a sa propre sauvegarde. Rôles : « admin » (mode test, gestion des joueurs et des accès) ou
 // « joueur ». Accès : profil bloqué, plages horaires, code d'accès au jeu pour tout l'appareil.
@@ -1244,7 +1244,7 @@ const Engine = (() => {
                 const fe0 = { type: 'fly', from: b, to: at }; effects.push(fe0); hit(t);
                 const before = new Set(clear), n0 = effects.length;
                 blast(at, other);
-                fe0.carry = [...clear].filter(x => !before.has(x));   // cases du pouvoir transporté : elles attendent l'arrivée
+                fe0.carry = [t, ...[...clear].filter(x => !before.has(x))];   // la cible et les cases du pouvoir transporté attendent l'arrivée
                 for (let k = n0; k < effects.length; k++) effects[k].afterFly = true;
               }
             }
